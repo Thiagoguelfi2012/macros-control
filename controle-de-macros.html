@@ -9338,7 +9338,7 @@ if (typeof window !== 'undefined') window.Barras = Barras;
 
     html += secaoAlimentosHtml(d.entries, { card: false, notaClasse: 'rp-legenda' });
 
-    html += `<h2>Refeições do período</h2>`;
+    html += `<h2>Diário de Refeições</h2>`;
     if (!diasDetalhe.length) html += `<p>Nenhum alimento registrado neste período.</p>`;
     for (const dia of diasDetalhe) {
       html += `<div class="rp-dia">
@@ -9588,7 +9588,7 @@ if (typeof window !== 'undefined') window.Barras = Barras;
     const alturaPrimeiroDia = diasDetalhe.length
       ? 52 + diasDetalhe[0].refeicoes.reduce((n, r) => n + 1 + r.itens.length, 0) * 15
       : 40;
-    titulo('Refeições do período', 12, Math.min(alturaPrimeiroDia, 240));
+    titulo('Diário de Refeições', 12, Math.min(alturaPrimeiroDia, 240));
     if (!diasDetalhe.length) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9.5);
@@ -9942,7 +9942,7 @@ ${dados.acumulado.length > 1 ? `<div class="card">
 
 ${secaoAlimentos}
 
-<h2>Refeições do período</h2>
+<h2>Diário de Refeições</h2>
 <p class="sub">Toque em um dia para abrir as refeições e os alimentos.</p>
 ${linhasDia || '<div class="card">Nenhum alimento registrado neste período.</div>'}
 
