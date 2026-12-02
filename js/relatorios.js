@@ -1019,7 +1019,7 @@
   // faixa, soma por alimento: quantas vezes foi registrado, a quantidade total
   // e as kcal. Ordena do mais frequente para o menos — responde "o que eu mais
   // como no café / no almoço / no jantar…". Devolve só as refeições com dados.
-  function alimentosPorRefeicao(entries, limite = 10) {
+  function alimentosPorRefeicao(entries, limite = 15) {
     const porRef = new Map();
     for (const e of entries) {
       const ref = nomeRefeicaoPdf(new Date(e.ts));
