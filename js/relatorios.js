@@ -1010,6 +1010,58 @@
     return `${fmt(e.qtd)} × ${e.medida} (${fmt(e.gramas)} ${un})`;
   };
 
+  // ordem em que as refeições aparecem ao longo do dia (mesmos nomes que
+  // nomeRefeicaoPdf devolve)
+  const ORDEM_REFEICOES = ['Madrugada', 'Café da manhã', 'Lanche da manhã', 'Almoço', 'Lanche da tarde', 'Jantar', 'Ceia'];
+
+  // Alimentos mais consumidos em cada refeição, no período inteiro. Agrupa os
+  // registros pela faixa do dia (mesma régua do diário) e, dentro de cada
+  // faixa, soma por alimento: quantas vezes foi registrado, a quantidade total
+  // e as kcal. Ordena do mais frequente para o menos — responde "o que eu mais
+  // como no café / no almoço / no jantar…". Devolve só as refeições com dados.
+  function alimentosPorRefeicao(entries, limite = 10) {
+    const porRef = new Map();
+    for (const e of entries) {
+      const ref = nomeRefeicaoPdf(new Date(e.ts));
+      if (!porRef.has(ref)) porRef.set(ref, new Map());
+      const mapa = porRef.get(ref);
+      const a = mapa.get(e.nome) || { nome: e.nome, vezes: 0, kcal: 0, gramas: 0, ml: !!e.ml };
+      a.vezes += 1;
+      a.kcal += e.kcal;
+      a.gramas += e.gramas || 0;
+      mapa.set(e.nome, a);
+    }
+    return ORDEM_REFEICOES.filter((nome) => porRef.has(nome)).map((nome) => {
+      const todos = [...porRef.get(nome).values()].sort((a, b) => b.vezes - a.vezes || b.kcal - a.kcal);
+      return { nome, total: todos.length, itens: todos.slice(0, limite) };
+    });
+  }
+
+  // monta o HTML da seção "Alimentos mais consumidos por refeição", usado tanto
+  // no relatório de impressão (#rp-conteudo) quanto no HTML compartilhável. O
+  // compartilhável embrulha tabelas em .card; o de impressão usa tabelas soltas.
+  function secaoAlimentosHtml(entries, { card = false, notaClasse = 'sub' } = {}) {
+    const refs = alimentosPorRefeicao(entries);
+    if (!refs.length) return '';
+    const abre = card ? '<div class="card">' : '';
+    const fecha = card ? '</div>' : '';
+    let out = `<h2>Alimentos mais consumidos por refeição</h2>
+      <p class="${notaClasse}">Em cada refeição do dia, os alimentos que mais apareceram no período (pelo número de registros).</p>`;
+    for (const ref of refs) {
+      out += `<h3>${esc(ref.nome)}</h3>${abre}<table>
+        <thead><tr><th>Alimento</th><th>Vezes</th><th>Qtd. total</th><th>kcal</th></tr></thead>
+        <tbody>`;
+      for (const a of ref.itens) {
+        out += `<tr><td>${esc(a.nome)}</td><td>${fmt(a.vezes, 0)}×</td><td>${fmt(a.gramas, 0)} ${a.ml ? 'ml' : 'g'}</td><td>${fmt(a.kcal, 0)}</td></tr>`;
+      }
+      if (ref.total > ref.itens.length) {
+        out += `<tr><td colspan="4"><em>+ ${fmt(ref.total - ref.itens.length, 0)} outro(s) alimento(s)</em></td></tr>`;
+      }
+      out += `</tbody></table>${fecha}`;
+    }
+    return out;
+  }
+
   // reúne tudo o que o relatório precisa, uma vez só
   async function dadosRelatorio() {
     const { inicio, fim, label, granularidade } = intervalo();
@@ -1417,6 +1469,8 @@
         </table>`;
     }
 
+    html += secaoAlimentosHtml(d.entries, { card: false, notaClasse: 'rp-legenda' });
+
     html += `<h2>Refeições do período</h2>`;
     if (!diasDetalhe.length) html += `<p>Nenhum alimento registrado neste período.</p>`;
     for (const dia of diasDetalhe) {
@@ -1632,6 +1686,34 @@
         footStyles: { fillColor: [235, 235, 233], textColor: 20, fontStyle: 'bold' },
         columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } },
       });
+    }
+
+    const topRefeicoes = alimentosPorRefeicao(d.entries);
+    if (topRefeicoes.length) {
+      titulo('Alimentos mais consumidos por refeição', 12, 70);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(90);
+      doc.text(
+        txtPdf('Em cada refeição do dia, os alimentos que mais apareceram no período (pelo número de registros).'),
+        M, y, { maxWidth: largura - 2 * M }
+      );
+      y += 16;
+      for (const ref of topRefeicoes) {
+        const corpo = ref.itens.map((a) => [
+          a.nome, `${fmt(a.vezes, 0)}x`, `${fmt(a.gramas, 0)} ${a.ml ? 'ml' : 'g'}`, fmt(a.kcal, 0),
+        ]);
+        if (ref.total > ref.itens.length) {
+          corpo.push([{ content: `+ ${fmt(ref.total - ref.itens.length, 0)} outro(s) alimento(s)`, colSpan: 4, styles: { fontStyle: 'italic', textColor: 120 } }]);
+        }
+        tabela(['Alimento', 'Vezes', 'Qtd. total', 'kcal'], corpo, {
+          head: [
+            [{ content: ref.nome, colSpan: 4, styles: { fillColor: [243, 243, 240], textColor: 20, fontStyle: 'bold', halign: 'left' } }],
+            ['Alimento', 'Vezes', 'Qtd. total', 'kcal'],
+          ],
+          columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
+        });
+      }
     }
 
     // o título não pode sobrar sozinho no pé da página: reserva espaço para o
@@ -1901,6 +1983,8 @@
       )
       .join('');
 
+    const secaoAlimentos = secaoAlimentosHtml(d.entries, { card: true, notaClasse: 'sub' });
+
     const alvos = [
       ['Proteínas', tot.p, cfg.metaP, 'var(--azul)'],
       ['Carboidratos', tot.c, cfg.metaC, 'var(--laranja)'],
@@ -1988,6 +2072,8 @@ ${dados.acumulado.length > 1 ? `<div class="card">
     }</tr>`)
     .join('')}</tbody>
 </table></div>
+
+${secaoAlimentos}
 
 <h2>Refeições do período</h2>
 <p class="sub">Toque em um dia para abrir as refeições e os alimentos.</p>
