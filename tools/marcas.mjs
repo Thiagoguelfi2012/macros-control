@@ -815,6 +815,13 @@ export const MARCAS = [
   { n: "Whey protein isolado Dux Nutrition", kcal: 373, p: 83.3, c: 5, g: 2.3, m: [["dose (30 g)", 30]] },
   { n: "Whey 100% Pure Integralmédica", kcal: 400, p: 78, c: 9, g: 5.5, m: [["dose (30 g)", 30]] },
   { n: "Whey protein Probiótica 100%", kcal: 397, p: 76.7, c: 10, g: 5.3, m: [["dose (30 g)", 30]] },
+  // Bold Whey 3W (concentrado + isolado + hidrolisado), da Bold Snacks. O
+  // rótulo declara por dose de 30 g: 117 kcal, 22 g de proteína, 2,7 g de
+  // carboidrato e 2 g de gordura — cookies & cream e milkshake de baunilha
+  // trazem a mesma tabela. Por 100 g: ~390 kcal, 73,3 p, 9 c, 6,7 g, e a conta
+  // fecha (73,3·4 + 9·4 + 6,7·9 = 389,5).
+  { n: "Whey protein Bold 3W cookies & cream", kcal: 390, p: 73.3, c: 9, g: 6.7, m: [["dose (30 g)", 30], ["pote (900 g)", 900]] },
+  { n: "Whey protein Bold 3W milkshake de baunilha", kcal: 390, p: 73.3, c: 9, g: 6.7, m: [["dose (30 g)", 30], ["pote (900 g)", 900]] },
   { n: "Creatina Max Titanium", kcal: 0, p: 0, c: 0, g: 0, m: [["dose (3 g)", 3], ["dose (5 g)", 5]] },
   { n: "Creatina Growth", kcal: 0, p: 0, c: 0, g: 0, m: [["dose (3 g)", 3], ["dose (5 g)", 5]] },
   { n: "Albumina Naturovos", kcal: 373, p: 80, c: 6.7, g: 0, m: [["dose (30 g)", 30], ["colher de sopa (15 g)", 15]] },
