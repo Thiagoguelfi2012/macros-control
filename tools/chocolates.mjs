@@ -209,6 +209,7 @@ export const CHOCOLATES = [
   { n: 'Tablito (Arcor)', kcal: 520, p: 6, c: 60, g: 28, m: [['unidade (26 g)', 26]] },
   { n: 'Chocolate Neugebauer ao leite', kcal: 540, p: 6.5, c: 58, g: 30.5, m: [['tablete (90 g)', 90], ['quadrado (11 g)', 11]] },
   { n: 'Chokinho (Neugebauer)', kcal: 525, p: 6, c: 60, g: 29, m: [['unidade (18 g)', 18]] },
+  { n: 'Stikadinho (Neugebauer)', kcal: 544.7, p: 4.9, c: 62.6, g: 30.1, m: [['unidade (12,3 g)', 12.3], ['1/3 da barra (25 g)', 25], ['barra (70 g)', 70]] },
   { n: 'Alfajor Havanna chocolate', kcal: 415, p: 5, c: 58, g: 18, m: [['unidade (60 g)', 60]] },
   { n: 'Alfajor Havanna doce de leite (branco)', kcal: 420, p: 5, c: 60, g: 18, m: [['unidade (60 g)', 60]] },
   { n: 'Chocolate Diletto (barra)', kcal: 545, p: 7, c: 55, g: 32.5, m: [['tablete (80 g)', 80]] },
