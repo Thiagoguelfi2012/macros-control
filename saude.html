@@ -8,23 +8,23 @@
   <link rel="stylesheet" href="css/app.css?v=e705feb4" />
   <style>
     .saude-painel { margin: 12px 0; }
-    .saude-info { background: var(--card, #fff); border: 1px solid var(--linha, #e3e6ea); border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.45; }
+    .saude-info { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.45; }
     .saude-sync { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .saude-sync .sub { font-size: 13px; }
+    .saude-sync .sub { font-size: 13px; color: var(--muted); }
     .saude-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 8px 0 18px; }
-    .saude-card { background: var(--card, #fff); border: 1px solid var(--linha, #e3e6ea); border-radius: 14px; padding: 12px 14px; }
-    .saude-card-top { font-size: 12.5px; color: var(--sub, #67707a); display: flex; align-items: center; gap: 6px; }
+    .saude-card { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; }
+    .saude-card-top { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
     .saude-ic { font-size: 15px; }
-    .saude-valor { font-size: 26px; font-weight: 700; margin-top: 6px; line-height: 1.1; }
-    .saude-un { font-size: 13px; font-weight: 500; color: var(--sub, #67707a); }
-    .saude-leg { font-size: 12px; color: var(--sub, #67707a); margin-top: 2px; }
-    .saude-linha { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--linha, #eef0f2); }
+    .saude-valor { font-size: 26px; font-weight: 700; margin-top: 6px; line-height: 1.1; color: var(--ink); }
+    .saude-un { font-size: 13px; font-weight: 500; color: var(--muted); }
+    .saude-leg { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .saude-linha { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); color: var(--ink); }
     .saude-linha-v { font-weight: 600; min-width: 92px; }
-    .saude-linha-dt { font-size: 12.5px; color: var(--sub, #67707a); flex: 1; }
+    .saude-linha-dt { font-size: 12.5px; color: var(--muted); flex: 1; }
     .saude-del { font-size: 12.5px; }
-    #saude-grafico-wrap { background: var(--card, #fff); border: 1px solid var(--linha, #e3e6ea); border-radius: 14px; padding: 12px 14px; margin-bottom: 18px; }
+    #saude-grafico-wrap { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 18px; }
     #saude-grafico { max-height: 200px; }
-    .saude-sec-tit { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--sub, #67707a); margin: 18px 0 8px; }
+    .saude-sec-tit { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 18px 0 8px; }
   </style>
 </head>
 <body>
@@ -92,7 +92,7 @@
   <script src="js/sync.js?v=bc4146c6"></script>
   <script src="js/login-gate.js?v=85c88240"></script>
   <script src="js/bridge.js?v=1fcc4f80"></script>
-  <script src="js/saude.js?v=57c1164a"></script>
+  <script src="js/saude.js?v=e593a9da"></script>
   <script src="js/agua-aviso.js?v=e9d2f26a"></script>
   <script src="js/refresh.js?v=5d27466c"></script>
 </body>

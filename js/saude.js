@@ -236,11 +236,21 @@
     if (wrap) wrap.hidden = !temDados;
     if (!temDados) return;
     const labels = dias.map((d) => new Date(d).toLocaleDateString('pt-BR', { weekday: 'short' }));
+    const css = getComputedStyle(document.body);
+    const muted = css.getPropertyValue('--muted').trim() || '#888';
+    const grid = css.getPropertyValue('--grid').trim() || '#ddd';
+    const accent = css.getPropertyValue('--accent').trim() || '#3987e5';
     if (chart) chart.destroy();
     chart = new Chart(cv.getContext('2d'), {
       type: 'bar',
-      data: { labels, datasets: [{ label: 'Passos', data: dados, backgroundColor: '#4f9dde' }] },
-      options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
+      data: { labels, datasets: [{ label: 'Passos', data: dados, backgroundColor: accent, borderRadius: 4 }] },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: muted }, grid: { color: grid } },
+          y: { beginAtZero: true, ticks: { color: muted }, grid: { color: grid } },
+        },
+      },
     });
   }
 
