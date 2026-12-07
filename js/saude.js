@@ -453,6 +453,28 @@
     }
     if (chartDet) chartDet.destroy();
     chartDet = new Chart($('#det-grafico').getContext('2d'), cfg);
+
+    // Diagnóstico: total de HOJE separado por fonte (só cumulativos, dentro do app).
+    if (t.modo === 'cumulativo' && window.Health && Health.naApp() && Health.temFontes && Health.temFontes() && fontesDisp.length) {
+      try {
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        const hojeD = diaLocal(new Date());
+        const amanha = diaLocal(new Date(Date.now() + 86400000));
+        const linhas = [];
+        for (const p of fontesDisp) {
+          const a = await Health.agregar(tipo, hojeD, amanha, zone, p);
+          const tot = (Array.isArray(a) ? a : [])
+            .filter((x) => x && x.tipo === tipo && x.valor != null)
+            .reduce((s, x) => s + Number(x.valor), 0);
+          linhas.push(`${nomeFonte(p)}: ${fmtNum(tot * f, dec)}`);
+        }
+        if (linhas.length && tipoDet === tipo) {
+          statsEl.innerHTML += `<div style="margin-top:8px;opacity:.85">Hoje por fonte — ${linhas.join(' · ')} ${t.un}</div>`;
+        }
+      } catch {
+        /* diagnóstico é best-effort */
+      }
+    }
   }
 
   function montarDetalhe() {
