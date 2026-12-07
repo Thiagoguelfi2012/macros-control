@@ -20,6 +20,7 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -136,28 +137,56 @@ class MainActivity : AppCompatActivity() {
         return o
     }
 
-    private suspend fun lerTipo(client: HealthConnectClient, t: String, range: TimeRangeFilter, out: JSONArray) {
+    private suspend fun lerTipo(client: HealthConnectClient, t: String, range: TimeRangeFilter, out: JSONArray, origins: Set<DataOrigin>) {
         when (t) {
-            "passos" -> client.readRecords(ReadRecordsRequest(StepsRecord::class, range)).records
+            "passos" -> client.readRecords(ReadRecordsRequest(StepsRecord::class, range, origins)).records
                 .forEach { out.put(reg("passos", it.endTime, it.count.toDouble(), null)) }
-            "calorias" -> client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range)).records
+            "calorias" -> client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range, origins)).records
                 .forEach { out.put(reg("calorias", it.endTime, it.energy.inKilocalories, null)) }
-            "distancia" -> client.readRecords(ReadRecordsRequest(DistanceRecord::class, range)).records
+            "distancia" -> client.readRecords(ReadRecordsRequest(DistanceRecord::class, range, origins)).records
                 .forEach { out.put(reg("distancia", it.endTime, it.distance.inMeters, null)) }
-            "pressao" -> client.readRecords(ReadRecordsRequest(BloodPressureRecord::class, range)).records
+            "pressao" -> client.readRecords(ReadRecordsRequest(BloodPressureRecord::class, range, origins)).records
                 .forEach { out.put(reg("pressao", it.time, it.systolic.inMillimetersOfMercury, it.diastolic.inMillimetersOfMercury)) }
-            "spo2" -> client.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class, range)).records
+            "spo2" -> client.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class, range, origins)).records
                 .forEach { out.put(reg("spo2", it.time, it.percentage.value, null)) }
-            "temperatura" -> client.readRecords(ReadRecordsRequest(BodyTemperatureRecord::class, range)).records
+            "temperatura" -> client.readRecords(ReadRecordsRequest(BodyTemperatureRecord::class, range, origins)).records
                 .forEach { out.put(reg("temperatura", it.time, it.temperature.inCelsius, null)) }
-            "batimentos_repouso" -> client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, range)).records
+            "batimentos_repouso" -> client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, range, origins)).records
                 .forEach { out.put(reg("batimentos_repouso", it.time, it.beatsPerMinute.toDouble(), null)) }
-            "batimentos" -> client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range)).records
+            "batimentos" -> client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, origins)).records
                 .forEach { r -> r.samples.forEach { s -> out.put(reg("batimentos", s.time, s.beatsPerMinute.toDouble(), null)) } }
-            "sono" -> client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range)).records
+            "sono" -> client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range, origins)).records
                 .forEach { out.put(reg("sono", it.endTime, Duration.between(it.startTime, it.endTime).toMinutes().toDouble(), null)) }
         }
     }
+
+    // Pacotes (fontes) que gravaram cada tipo no período — para o usuário escolher.
+    private suspend fun coletarFontes(client: HealthConnectClient, tipos: List<String>, range: TimeRangeFilter): Set<String> {
+        val s = mutableSetOf<String>()
+        val vazio = emptySet<DataOrigin>()
+        for (t in tipos) {
+            try {
+                val recs = when (t) {
+                    "passos" -> client.readRecords(ReadRecordsRequest(StepsRecord::class, range, vazio)).records
+                    "calorias" -> client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range, vazio)).records
+                    "distancia" -> client.readRecords(ReadRecordsRequest(DistanceRecord::class, range, vazio)).records
+                    "pressao" -> client.readRecords(ReadRecordsRequest(BloodPressureRecord::class, range, vazio)).records
+                    "spo2" -> client.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class, range, vazio)).records
+                    "temperatura" -> client.readRecords(ReadRecordsRequest(BodyTemperatureRecord::class, range, vazio)).records
+                    "batimentos_repouso" -> client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, range, vazio)).records
+                    "batimentos" -> client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, vazio)).records
+                    "sono" -> client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range, vazio)).records
+                    else -> emptyList()
+                }
+                for (rec in recs) s.add(rec.metadata.dataOrigin.packageName)
+            } catch (_: Exception) {
+            }
+        }
+        return s
+    }
+
+    private fun parseOrigins(csv: String): Set<DataOrigin> =
+        csv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.map { DataOrigin(it) }.toSet()
 
     inner class Bridge {
         @JavascriptInterface
@@ -190,17 +219,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun read(reqId: String, tiposCsv: String, iniISO: String, fimISO: String) {
+        fun read(reqId: String, tiposCsv: String, iniISO: String, fimISO: String, originsCsv: String) {
             scope.launch {
                 val out = JSONArray()
                 try {
                     val client = HealthConnectClient.getOrCreate(this@MainActivity)
                     val range = TimeRangeFilter.between(Instant.parse(iniISO), Instant.parse(fimISO))
+                    val origins = parseOrigins(originsCsv)
                     val tipos = tiposCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                     withContext(Dispatchers.IO) {
                         for (t in tipos) {
                             try {
-                                lerTipo(client, t, range, out)
+                                lerTipo(client, t, range, out, origins)
                             } catch (_: Exception) {
                                 // tipo sem permissão/sem dados: ignora e segue
                             }
@@ -215,17 +245,35 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Lista os pacotes (apps) que gravaram esses tipos no período.
+        @JavascriptInterface
+        fun sources(reqId: String, tiposCsv: String, iniISO: String, fimISO: String) {
+            scope.launch {
+                val arr = JSONArray()
+                try {
+                    val client = HealthConnectClient.getOrCreate(this@MainActivity)
+                    val range = TimeRangeFilter.between(Instant.parse(iniISO), Instant.parse(fimISO))
+                    val tipos = tiposCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    val fontes = withContext(Dispatchers.IO) { coletarFontes(client, tipos, range) }
+                    for (p in fontes) arr.put(p)
+                } catch (_: Exception) {
+                }
+                resolve(reqId, arr.toString())
+            }
+        }
+
         // Totais diários DEDUPLICADOS (passos/calorias/distancia). A agregação do
         // Health Connect resolve sobreposição entre fontes — igual ao que o Google
         // Fit mostra — em vez de somar registros repetidos. Dias no fuso informado.
         @JavascriptInterface
-        fun aggregate(reqId: String, tiposCsv: String, iniDia: String, fimDia: String, zoneIdStr: String) {
+        fun aggregate(reqId: String, tiposCsv: String, iniDia: String, fimDia: String, zoneIdStr: String, originsCsv: String) {
             scope.launch {
                 val out = JSONArray()
                 try {
                     val client = HealthConnectClient.getOrCreate(this@MainActivity)
                     val ini = LocalDate.parse(iniDia).atStartOfDay()
                     val fim = LocalDate.parse(fimDia).atStartOfDay()
+                    val origins = parseOrigins(originsCsv)
                     val tipos = tiposCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                     val metrics = mutableSetOf<androidx.health.connect.client.aggregate.AggregateMetric<*>>()
                     if (tipos.contains("passos")) metrics.add(StepsRecord.COUNT_TOTAL)
@@ -240,7 +288,8 @@ class MainActivity : AppCompatActivity() {
                             AggregateGroupByPeriodRequest(
                                 metrics = metrics,
                                 timeRangeFilter = TimeRangeFilter.between(ini, fim),
-                                timeRangeSlicer = Period.ofDays(1)
+                                timeRangeSlicer = Period.ofDays(1),
+                                dataOriginFilter = origins
                             )
                         )
                         for (bucket in resp) {
