@@ -1,0 +1,206 @@
+package br.com.datacube.macrossaude
+
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.os.Bundle
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.result.ActivityResultLauncher
+import androidx.appcompat.app.AppCompatActivity
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.BloodPressureRecord
+import androidx.health.connect.client.records.BodyTemperatureRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Duration
+import java.time.Instant
+
+/*
+ * Casca mínima: um WebView que carrega o app (GitHub Pages) e expõe o Health
+ * Connect à página por uma ponte JS genérica. Toda a lógica de tela/dados vive
+ * no site, então atualizações do app não exigem um APK novo — só exigiriam se
+ * fosse preciso ler um tipo de dado ainda não suportado aqui.
+ *
+ * Contrato da ponte (window.AndroidHealth):
+ *   ping() -> "ok"
+ *   status() -> "available" | "update_required" | "unavailable"
+ *   requestPermissions(reqId)         -> resolve com JSON array das permissões concedidas
+ *   granted(reqId)                    -> resolve com JSON array das permissões já concedidas
+ *   read(reqId, tiposCsv, iniISO, fimISO) -> resolve com JSON array de leituras
+ * Resultado assíncrono entregue via window.__hcResolve(reqId, jsonString).
+ * Tipos: passos, batimentos, batimentos_repouso, pressao, spo2, calorias,
+ *        distancia, temperatura, sono.
+ */
+class MainActivity : AppCompatActivity() {
+
+    private val appUrl = "https://thiagoguelfi2012.github.io/macros-control/?app=android"
+    private lateinit var webView: WebView
+    private val scope = CoroutineScope(Dispatchers.Main)
+
+    private val permsLeitura: Set<String> = setOf(
+        HealthPermission.getReadPermission(StepsRecord::class),
+        HealthPermission.getReadPermission(HeartRateRecord::class),
+        HealthPermission.getReadPermission(RestingHeartRateRecord::class),
+        HealthPermission.getReadPermission(BloodPressureRecord::class),
+        HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+        HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
+        HealthPermission.getReadPermission(DistanceRecord::class),
+        HealthPermission.getReadPermission(BodyTemperatureRecord::class),
+        HealthPermission.getReadPermission(SleepSessionRecord::class)
+    )
+
+    private var pendingPermReq = ""
+    private val permLauncher: ActivityResultLauncher<Set<String>> =
+        registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
+            resolve(pendingPermReq, JSONArray(granted.toList()).toString())
+            pendingPermReq = ""
+        }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val action = intent?.action
+        if (action == "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" ||
+            action == "android.intent.action.VIEW_PERMISSION_USAGE"
+        ) {
+            AlertDialog.Builder(this)
+                .setTitle("Macros Saúde")
+                .setMessage(
+                    "O app lê seus dados do Health Connect (passos, batimentos, pressão, " +
+                        "oxigenação, calorias, distância, sono e temperatura) apenas para exibir no " +
+                        "seu diário. Os dados ficam no seu aparelho e na sua conta do app; nada é " +
+                        "compartilhado com terceiros."
+                )
+                .setPositiveButton("OK", null)
+                .show()
+        }
+
+        webView = WebView(this)
+        setContentView(webView)
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.settings.databaseEnabled = true
+        webView.webViewClient = WebViewClient()
+        webView.addJavascriptInterface(Bridge(), "AndroidHealth")
+        webView.loadUrl(appUrl)
+    }
+
+    @Deprecated("compat")
+    override fun onBackPressed() {
+        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+
+    private fun resolve(reqId: String, json: String) {
+        if (reqId.isEmpty()) return
+        val safe = json.replace("\\", "\\\\").replace("'", "\\'")
+        runOnUiThread {
+            webView.evaluateJavascript("window.__hcResolve && window.__hcResolve('$reqId','$safe')", null)
+        }
+    }
+
+    private fun reg(tipo: String, ts: Instant, valor: Double, valor2: Double?): JSONObject {
+        val o = JSONObject()
+        o.put("tipo", tipo)
+        o.put("ts", ts.toString())
+        o.put("valor", valor)
+        if (valor2 != null) o.put("valor2", valor2)
+        return o
+    }
+
+    private suspend fun lerTipo(client: HealthConnectClient, t: String, range: TimeRangeFilter, out: JSONArray) {
+        when (t) {
+            "passos" -> client.readRecords(ReadRecordsRequest(StepsRecord::class, range)).records
+                .forEach { out.put(reg("passos", it.endTime, it.count.toDouble(), null)) }
+            "calorias" -> client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range)).records
+                .forEach { out.put(reg("calorias", it.endTime, it.energy.inKilocalories, null)) }
+            "distancia" -> client.readRecords(ReadRecordsRequest(DistanceRecord::class, range)).records
+                .forEach { out.put(reg("distancia", it.endTime, it.distance.inMeters, null)) }
+            "pressao" -> client.readRecords(ReadRecordsRequest(BloodPressureRecord::class, range)).records
+                .forEach { out.put(reg("pressao", it.time, it.systolic.inMillimetersOfMercury, it.diastolic.inMillimetersOfMercury)) }
+            "spo2" -> client.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class, range)).records
+                .forEach { out.put(reg("spo2", it.time, it.percentage.value, null)) }
+            "temperatura" -> client.readRecords(ReadRecordsRequest(BodyTemperatureRecord::class, range)).records
+                .forEach { out.put(reg("temperatura", it.time, it.temperature.inCelsius, null)) }
+            "batimentos_repouso" -> client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, range)).records
+                .forEach { out.put(reg("batimentos_repouso", it.time, it.beatsPerMinute.toDouble(), null)) }
+            "batimentos" -> client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range)).records
+                .forEach { r -> r.samples.forEach { s -> out.put(reg("batimentos", s.time, s.beatsPerMinute.toDouble(), null)) } }
+            "sono" -> client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range)).records
+                .forEach { out.put(reg("sono", it.endTime, Duration.between(it.startTime, it.endTime).toMinutes().toDouble(), null)) }
+        }
+    }
+
+    inner class Bridge {
+        @JavascriptInterface
+        fun ping(): String = "ok"
+
+        @JavascriptInterface
+        fun status(): String = when (HealthConnectClient.getSdkStatus(this@MainActivity)) {
+            HealthConnectClient.SDK_AVAILABLE -> "available"
+            HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> "update_required"
+            else -> "unavailable"
+        }
+
+        @JavascriptInterface
+        fun requestPermissions(reqId: String) {
+            pendingPermReq = reqId
+            runOnUiThread { permLauncher.launch(permsLeitura) }
+        }
+
+        @JavascriptInterface
+        fun granted(reqId: String) {
+            scope.launch {
+                try {
+                    val client = HealthConnectClient.getOrCreate(this@MainActivity)
+                    val g = withContext(Dispatchers.IO) { client.permissionController.getGrantedPermissions() }
+                    resolve(reqId, JSONArray(g.toList()).toString())
+                } catch (e: Exception) {
+                    resolve(reqId, "[]")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun read(reqId: String, tiposCsv: String, iniISO: String, fimISO: String) {
+            scope.launch {
+                val out = JSONArray()
+                try {
+                    val client = HealthConnectClient.getOrCreate(this@MainActivity)
+                    val range = TimeRangeFilter.between(Instant.parse(iniISO), Instant.parse(fimISO))
+                    val tipos = tiposCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    withContext(Dispatchers.IO) {
+                        for (t in tipos) {
+                            try {
+                                lerTipo(client, t, range, out)
+                            } catch (_: Exception) {
+                                // tipo sem permissão/sem dados: ignora e segue
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    val err = JSONObject()
+                    err.put("erro", e.message ?: e.toString())
+                    out.put(err)
+                }
+                resolve(reqId, out.toString())
+            }
+        }
+    }
+}
