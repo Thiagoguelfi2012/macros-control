@@ -454,25 +454,32 @@
     if (chartDet) chartDet.destroy();
     chartDet = new Chart($('#det-grafico').getContext('2d'), cfg);
 
-    // Diagnóstico: total de HOJE separado por fonte (só cumulativos, dentro do app).
-    if (t.modo === 'cumulativo' && window.Health && Health.naApp() && Health.temFontes && Health.temFontes() && fontesDisp.length) {
+    // Diagnóstico: total de HOJE por fonte + combinado (só cumulativos, no app).
+    if (t.modo === 'cumulativo' && window.Health && Health.naApp() && Health.temFontes && Health.temFontes()) {
       try {
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
         const hojeD = diaLocal(new Date());
         const amanha = diaLocal(new Date(Date.now() + 86400000));
-        const linhas = [];
-        for (const p of fontesDisp) {
+        const hojeIni = new Date(hojeD + 'T00:00:00').toISOString();
+        const agoraISO = new Date().toISOString();
+        const totalFonte = async (p) => {
           const a = await Health.agregar(tipo, hojeD, amanha, zone, p);
-          const tot = (Array.isArray(a) ? a : [])
+          return (Array.isArray(a) ? a : [])
             .filter((x) => x && x.tipo === tipo && x.valor != null)
             .reduce((s, x) => s + Number(x.valor), 0);
-          linhas.push(`${nomeFonte(p)}: ${fmtNum(tot * f, dec)}`);
+        };
+        const fs = await Health.fontes(tipo, hojeIni, agoraISO);
+        const linhas = [];
+        if (Array.isArray(fs)) {
+          for (const p of fs) linhas.push(`${nomeFonte(p)}: ${fmtNum((await totalFonte(p)) * f, dec)}`);
         }
-        if (linhas.length && tipoDet === tipo) {
-          statsEl.innerHTML += `<div style="margin-top:8px;opacity:.85">Hoje por fonte — ${linhas.join(' · ')} ${t.un}</div>`;
-        }
-      } catch {
-        /* diagnóstico é best-effort */
+        const todas = await totalFonte('');
+        let txt = `<div style="margin-top:8px;opacity:.85">Hoje — todas as fontes: <b>${fmtNum(todas * f, dec)}</b> ${t.un}`;
+        txt += linhas.length ? `<br>por fonte: ${linhas.join(' · ')}` : `<br>(nenhuma fonte reportada p/ este tipo hoje)`;
+        txt += `</div>`;
+        if (tipoDet === tipo) statsEl.innerHTML += txt;
+      } catch (e) {
+        if (tipoDet === tipo) statsEl.innerHTML += `<div style="margin-top:8px;opacity:.6">diagnóstico falhou: ${(e && e.message) || e}</div>`;
       }
     }
   }
