@@ -81,17 +81,33 @@
     permissoesConcedidas() {
       return chamar('granted');
     },
-    ler(tiposCsv, iniISO, fimISO) {
-      return chamar('read', tiposCsv, iniISO, fimISO);
+    ler(tiposCsv, iniISO, fimISO, originsCsv) {
+      const ah = AH();
+      if (ah && typeof ah.sources === 'function') return chamar('read', tiposCsv, iniISO, fimISO, originsCsv || '');
+      return chamar('read', tiposCsv, iniISO, fimISO); // APK antigo (sem filtro de fonte)
     },
     // totais diários deduplicados (passos/calorias/distância); dias YYYY-MM-DD
-    agregar(tiposCsv, iniDia, fimDia, zone) {
-      return chamar('aggregate', tiposCsv, iniDia, fimDia, zone || '');
+    agregar(tiposCsv, iniDia, fimDia, zone, originsCsv) {
+      const ah = AH();
+      if (ah && typeof ah.sources === 'function') return chamar('aggregate', tiposCsv, iniDia, fimDia, zone || '', originsCsv || '');
+      return chamar('aggregate', tiposCsv, iniDia, fimDia, zone || ''); // APK antigo
+    },
+    // apps que gravaram esses tipos no período (para o usuário escolher a fonte)
+    fontes(tiposCsv, iniISO, fimISO) {
+      return chamar('sources', tiposCsv, iniISO, fimISO);
     },
     temAgregacao() {
       try {
-        const ah = window.AndroidHealth;
+        const ah = AH();
         return !!(ah && typeof ah.aggregate === 'function');
+      } catch {
+        return false;
+      }
+    },
+    temFontes() {
+      try {
+        const ah = AH();
+        return !!(ah && typeof ah.sources === 'function');
       } catch {
         return false;
       }

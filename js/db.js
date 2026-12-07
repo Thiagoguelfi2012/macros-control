@@ -641,6 +641,20 @@ const MacroDB = (() => {
     if (apagou) notifyChange('saude');
   }
 
+  // Remove tudo que veio do Health Connect (mantém o que foi registrado à mão).
+  // Usado ao sincronizar: a fonte escolhida passa a ser a única verdade.
+  async function apagarSaudeNaoManual() {
+    const todos = await getSaude();
+    let apagou = false;
+    for (const r of todos) {
+      if (r.origem !== 'manual') {
+        await apagarStore('saude', LS_SAUDE, r.id);
+        apagou = true;
+      }
+    }
+    if (apagou) notifyChange('saude');
+  }
+
   /* ---- Configurações ---- */
 
   function getSettings() {
@@ -947,6 +961,7 @@ const MacroDB = (() => {
     saveSaudeMuitos,
     deleteSaude,
     apagarSaudePorTipo,
+    apagarSaudeNaoManual,
     novoId,
   };
 })();
