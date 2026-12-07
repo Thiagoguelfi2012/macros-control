@@ -24,7 +24,7 @@ const hashDe = (rel) => {
 };
 
 let n = 0;
-for (const arquivo of ['index.html', 'relatorios.html', 'config.html', 'treinos.html']) {
+for (const arquivo of ['index.html', 'relatorios.html', 'config.html', 'treinos.html', 'saude.html']) {
   const caminho = join(ROOT, arquivo);
   const html = readFileSync(caminho, 'utf8').replace(
     /(src|href)="((?:js|css|vendor)\/[^"?]+)(?:\?v=[0-9a-f]+)?"/g,

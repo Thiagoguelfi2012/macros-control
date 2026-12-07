@@ -1,7 +1,7 @@
 /* Camada de dados: IndexedDB (alimentos + registros) e localStorage (configurações). */
 const MacroDB = (() => {
   const DB_NAME = 'macros-db';
-  const DB_VERSION = 4;
+  const DB_VERSION = 5;
   const FOODS_URL = 'data/foods.json';
   const MANIFESTO_URL = 'data/foods-manifest.json';
   const FOODS_VERSION = 112; // deve acompanhar o campo v de data/foods.json
@@ -38,6 +38,10 @@ const MacroDB = (() => {
         }
         if (!db.objectStoreNames.contains('sessoes')) {
           const st = db.createObjectStore('sessoes', { keyPath: 'id' });
+          st.createIndex('ts', 'ts');
+        }
+        if (!db.objectStoreNames.contains('saude')) {
+          const st = db.createObjectStore('saude', { keyPath: 'id' });
           st.createIndex('ts', 'ts');
         }
       };
@@ -78,6 +82,7 @@ const MacroDB = (() => {
   const lsCustomSave = (arr) => localStorage.setItem(LS_CUSTOM, JSON.stringify(arr));
   const LS_TREINOS = 'treinosFallback';
   const LS_SESSOES = 'sessoesFallback';
+  const LS_SAUDE = 'saudeFallback';
   const lsLer = (k) => JSON.parse(localStorage.getItem(k) || '[]');
   const lsGravar = (k, arr) => localStorage.setItem(k, JSON.stringify(arr));
 
@@ -564,6 +569,63 @@ const MacroDB = (() => {
     notifyChange('sessao');
   }
 
+  /* ---- Saúde (passos, batimentos, pressão, SpO2, calorias, etc.) ----
+     Registro: { id, ts, tipo, valor, valor2?, unidade?, origem }.
+     id padrão = `${tipo}|${ts}` para a sincronização com o relógio ser
+     idempotente: reler o mesmo instante sobrescreve em vez de duplicar. */
+
+  async function getSaude() {
+    const lista = await lerStore('saude', LS_SAUDE);
+    return lista.slice().sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+  }
+
+  async function getSaudeBetween(startISO, endISO) {
+    try {
+      const db = await open();
+      const range = IDBKeyRange.bound(startISO, endISO, false, true);
+      return await wrap(tx(db, 'saude', 'readonly').index('ts').getAll(range));
+    } catch {
+      return (await getSaude()).filter((e) => e.ts >= startISO && e.ts < endISO);
+    }
+  }
+
+  async function getSaudeLatest(tipo) {
+    const lista = await getSaude();
+    for (let i = lista.length - 1; i >= 0; i--) if (lista[i].tipo === tipo) return lista[i];
+    return null;
+  }
+
+  async function saveSaude(reg) {
+    const item = { ...reg };
+    if (!item.ts) item.ts = new Date().toISOString();
+    if (!item.id) item.id = `${item.tipo}|${item.ts}`;
+    await gravarStore('saude', LS_SAUDE, item);
+    notifyChange('saude');
+    return item;
+  }
+
+  // Grava várias leituras de uma vez (sincronização). Devolve quantas eram novas.
+  async function saveSaudeMuitos(regs) {
+    const existentes = new Set((await getSaude()).map((x) => x.id));
+    let novos = 0;
+    for (const r of regs) {
+      const item = { ...r };
+      if (!item.ts || !item.tipo) continue;
+      if (!item.id) item.id = `${item.tipo}|${item.ts}`;
+      if (existentes.has(item.id)) continue;
+      await gravarStore('saude', LS_SAUDE, item);
+      existentes.add(item.id);
+      novos++;
+    }
+    if (novos) notifyChange('saude');
+    return novos;
+  }
+
+  async function deleteSaude(id) {
+    await apagarStore('saude', LS_SAUDE, id);
+    notifyChange('saude');
+  }
+
   /* ---- Configurações ---- */
 
   function getSettings() {
@@ -728,11 +790,12 @@ const MacroDB = (() => {
     try {
       const db = await open();
       await new Promise((resolve, reject) => {
-        const t = db.transaction(['entries', 'custom', 'treinos', 'sessoes'], 'readwrite');
+        const t = db.transaction(['entries', 'custom', 'treinos', 'sessoes', 'saude'], 'readwrite');
         t.objectStore('entries').clear();
         t.objectStore('custom').clear();
         t.objectStore('treinos').clear();
         t.objectStore('sessoes').clear();
+        t.objectStore('saude').clear();
         t.oncomplete = resolve;
         t.onerror = () => reject(t.error);
       });
@@ -743,6 +806,7 @@ const MacroDB = (() => {
     localStorage.removeItem(LS_CUSTOM);
     localStorage.removeItem(LS_TREINOS);
     localStorage.removeItem(LS_SESSOES);
+    localStorage.removeItem(LS_SAUDE);
     localStorage.removeItem('cestaRefeicao');
     localStorage.removeItem('sessaoEmAndamento');
     localStorage.removeItem('treinosSemeados');
@@ -761,8 +825,8 @@ const MacroDB = (() => {
   /* ---- Backup (exportar/importar/sincronizar) ---- */
 
   async function exportBackup() {
-    const [entries, custom, treinos, sessoes] = await Promise.all([
-      getAllEntries(), getCustomFoods(), getTreinos(), getSessoes(),
+    const [entries, custom, treinos, sessoes, saude] = await Promise.all([
+      getAllEntries(), getCustomFoods(), getTreinos(), getSessoes(), getSaude(),
     ]);
     return {
       app: 'controle-de-macros',
@@ -773,6 +837,7 @@ const MacroDB = (() => {
       entries,
       treinos,
       sessoes,
+      saude,
     };
   }
 
@@ -807,11 +872,21 @@ const MacroDB = (() => {
       await gravarStore('sessoes', LS_SESSOES, x);
       sessoesNovas++;
     }
+    const saudeVista = new Set((await getSaude()).map((x) => x.id));
+    const saude = (Array.isArray(obj.saude) ? obj.saude : []).filter((x) => x && x.id && x.tipo && x.ts);
+    let saudeNova = 0;
+    for (const x of saude) {
+      if (saudeVista.has(x.id)) continue;
+      await gravarStore('saude', LS_SAUDE, x);
+      saudeVista.add(x.id);
+      saudeNova++;
+    }
     if (obj.settings) saveSettings(obj.settings);
     if (treinos.length || sessoesNovas) notifyChange('treino');
+    if (saudeNova) notifyChange('saude');
     return {
       novos, repetidos: obj.entries.length - novos, customs: customs.length,
-      treinos: treinos.length, sessoes: sessoesNovas,
+      treinos: treinos.length, sessoes: sessoesNovas, saude: saudeNova,
     };
   }
 
@@ -850,6 +925,12 @@ const MacroDB = (() => {
     getSessoes,
     saveSessao,
     deleteSessao,
+    getSaude,
+    getSaudeBetween,
+    getSaudeLatest,
+    saveSaude,
+    saveSaudeMuitos,
+    deleteSaude,
     novoId,
   };
 })();
