@@ -25,6 +25,21 @@
     #saude-grafico-wrap { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 18px; }
     #saude-grafico { max-height: 200px; }
     .saude-sec-tit { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 18px 0 8px; }
+    .saude-card.clicavel { cursor: pointer; transition: transform .06s; }
+    .saude-card.clicavel:active { transform: scale(.985); }
+    .saude-modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; z-index: 1000; }
+    .saude-modal[hidden] { display: none; }
+    .saude-modal-panel { background: var(--surface); color: var(--ink); width: 100%; max-width: 640px; border-radius: 16px 16px 0 0; padding: 16px; max-height: 88vh; overflow: auto; }
+    @media (min-width: 640px) { .saude-modal { align-items: center; } .saude-modal-panel { border-radius: 16px; } }
+    .saude-modal-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .det-titulo { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .det-fechar { background: none; border: none; font-size: 24px; color: var(--muted); cursor: pointer; line-height: 1; padding: 0 4px; }
+    .det-periodos { display: flex; gap: 6px; margin: 14px 0 4px; }
+    .det-periodos button { padding: 6px 14px; border: 1px solid var(--border); background: transparent; color: var(--ink); border-radius: 999px; font-size: 13px; cursor: pointer; }
+    .det-periodos button.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .det-grafico-box { position: relative; height: 260px; margin-top: 10px; }
+    .det-stats { margin-top: 12px; font-size: 13px; color: var(--muted); }
+    .det-stats b { color: var(--ink); }
   </style>
 </head>
 <body>
@@ -87,12 +102,29 @@
     <div id="saude-hist-lista" aria-live="polite"></div>
   </main>
 
+  <!-- ---- Detalhe de uma métrica ---- -->
+  <div class="saude-modal" id="saude-det" hidden>
+    <div class="saude-modal-panel">
+      <div class="saude-modal-top">
+        <div class="det-titulo" id="det-titulo"></div>
+        <button class="det-fechar" id="det-fechar" type="button" aria-label="Fechar">×</button>
+      </div>
+      <div class="det-periodos" id="det-periodos">
+        <button type="button" data-d="7">7 dias</button>
+        <button type="button" data-d="30" class="active">30 dias</button>
+        <button type="button" data-d="90">90 dias</button>
+      </div>
+      <div class="det-grafico-box"><canvas id="det-grafico"></canvas></div>
+      <div class="det-stats" id="det-stats"></div>
+    </div>
+  </div>
+
   <script src="vendor/chart.umd.min.js?v=711de19c"></script>
   <script src="js/db.js?v=5b683ff7"></script>
   <script src="js/sync.js?v=bc4146c6"></script>
   <script src="js/login-gate.js?v=85c88240"></script>
   <script src="js/bridge.js?v=1fcc4f80"></script>
-  <script src="js/saude.js?v=e593a9da"></script>
+  <script src="js/saude.js?v=09c09d25"></script>
   <script src="js/agua-aviso.js?v=e9d2f26a"></script>
   <script src="js/refresh.js?v=5d27466c"></script>
 </body>

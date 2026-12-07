@@ -179,11 +179,12 @@
         valorTxt = valorExibicao(tipo, r.valor, r.valor2);
         legenda = quando(r.ts);
       }
-      const card = el('div', 'saude-card');
+      const card = el('div', 'saude-card clicavel');
       card.innerHTML = `
         <div class="saude-card-top"><span class="saude-ic">${t.icone}</span>${t.nome}</div>
         <div class="saude-valor">${valorTxt} <span class="saude-un">${t.un}</span></div>
-        <div class="saude-leg">${legenda}</div>`;
+        <div class="saude-leg">${legenda} ›</div>`;
+      card.onclick = () => abrirDetalhe(tipo);
       grid.appendChild(card);
     }
     if (!algum) grid.innerHTML = `<p class="sub">Nenhuma medição ainda.</p>`;
@@ -262,6 +263,134 @@
     renderGrafico(todos);
   }
 
+  // ---- detalhe de uma métrica (ao tocar num card) ----
+
+  let tipoDet = null;
+  let periodoDet = 30;
+  let chartDet = null;
+
+  function abrirDetalhe(tipo) {
+    tipoDet = tipo;
+    const back = $('#saude-det');
+    if (!back) return;
+    const t = TIPOS[tipo];
+    $('#det-titulo').innerHTML = `<span class="saude-ic">${t.icone}</span> ${t.nome}`;
+    back.hidden = false;
+    document.body.style.overflow = 'hidden';
+    renderDetalhe();
+  }
+
+  function fecharDetalhe() {
+    const back = $('#saude-det');
+    if (back) back.hidden = true;
+    document.body.style.overflow = '';
+    if (chartDet) {
+      chartDet.destroy();
+      chartDet = null;
+    }
+  }
+
+  async function renderDetalhe() {
+    const tipo = tipoDet;
+    if (!tipo) return;
+    const t = TIPOS[tipo];
+    const f = t.fator || 1;
+    const dec = t.dec ?? 0;
+    const ini = new Date(Date.now() - periodoDet * 86400000);
+    const todos = await MacroDB.getSaude();
+    const regs = todos.filter((r) => r.tipo === tipo && new Date(r.ts) >= ini);
+
+    const css = getComputedStyle(document.body);
+    const muted = css.getPropertyValue('--muted').trim() || '#888';
+    const grid = css.getPropertyValue('--grid').trim() || '#ddd';
+    const accent = css.getPropertyValue('--accent').trim() || '#3987e5';
+    const comumX = { ticks: { color: muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { color: grid } };
+    const comumY = { ticks: { color: muted }, grid: { color: grid } };
+
+    const statsEl = $('#det-stats');
+    if (!regs.length) {
+      if (statsEl) statsEl.textContent = 'Sem dados neste período.';
+      if (chartDet) { chartDet.destroy(); chartDet = null; }
+      return;
+    }
+
+    const diario = t.diario || tipo === 'sono';
+    let cfg;
+    if (diario) {
+      const porDia = {};
+      for (const r of regs) porDia[diaDe(r.ts)] = (porDia[diaDe(r.ts)] || 0) + Number(r.valor);
+      const dias = [];
+      for (let i = periodoDet - 1; i >= 0; i--) dias.push(diaDe(new Date(Date.now() - i * 86400000).toISOString()));
+      const dados = dias.map((d) => (porDia[d] || 0) * f);
+      const labels = dias.map((d) => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }));
+      cfg = {
+        type: 'bar',
+        data: { labels, datasets: [{ data: dados, backgroundColor: accent, borderRadius: 4 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: comumX, y: { beginAtZero: true, ...comumY } } },
+      };
+      const diasComDado = dias.filter((d) => porDia[d] != null);
+      const total = dados.reduce((a, b) => a + b, 0);
+      const media = total / (diasComDado.length || 1);
+      statsEl.innerHTML = `média/dia <b>${fmtNum(media, dec)}</b> · total <b>${fmtNum(total, dec)}</b> ${t.un} · ${diasComDado.length} dia(s)`;
+    } else {
+      const pts = regs.slice().sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+      const labels = pts.map((r) => {
+        const d = new Date(r.ts);
+        return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      });
+      const ponto = pts.length > 40 ? 0 : 2;
+      if (t.par) {
+        const sys = pts.map((r) => Number(r.valor));
+        const dia = pts.map((r) => (r.valor2 != null ? Number(r.valor2) : null));
+        cfg = {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Sistólica', data: sys, borderColor: accent, backgroundColor: accent, tension: 0.3, pointRadius: ponto },
+              { label: 'Diastólica', data: dia, borderColor: '#e06666', backgroundColor: '#e06666', tension: 0.3, pointRadius: ponto },
+            ],
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: muted } } }, scales: { x: comumX, y: comumY } },
+        };
+        const ult = pts[pts.length - 1];
+        const avgS = Math.round(sys.reduce((a, b) => a + b, 0) / sys.length);
+        statsEl.innerHTML = `última <b>${fmtNum(ult.valor, 0)}/${fmtNum(ult.valor2, 0)}</b> · média sist. <b>${avgS}</b> ${t.un}`;
+      } else {
+        const vals = pts.map((r) => Number(r.valor) * f);
+        cfg = {
+          type: 'line',
+          data: { labels, datasets: [{ data: vals, borderColor: accent, backgroundColor: accent, tension: 0.3, pointRadius: ponto }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: comumX, y: comumY } },
+        };
+        const min = Math.min(...vals);
+        const max = Math.max(...vals);
+        const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+        statsEl.innerHTML = `mín <b>${fmtNum(min, dec)}</b> · méd <b>${fmtNum(avg, dec)}</b> · máx <b>${fmtNum(max, dec)}</b> ${t.un}`;
+      }
+    }
+    if (chartDet) chartDet.destroy();
+    chartDet = new Chart($('#det-grafico').getContext('2d'), cfg);
+  }
+
+  function montarDetalhe() {
+    const back = $('#saude-det');
+    if (!back) return;
+    const fechar = $('#det-fechar');
+    if (fechar) fechar.onclick = fecharDetalhe;
+    back.onclick = (e) => { if (e.target === back) fecharDetalhe(); };
+    const pers = $('#det-periodos');
+    if (pers)
+      pers.querySelectorAll('button').forEach((b) => {
+        b.onclick = () => {
+          periodoDet = Number(b.dataset.d);
+          pers.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+          renderDetalhe();
+        };
+      });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !back.hidden) fecharDetalhe(); });
+  }
+
   // ---- entrada manual ----
 
   function montarFormManual() {
@@ -312,6 +441,7 @@
   function init() {
     if (typeof MacroDB === 'undefined') return;
     montarFormManual();
+    montarDetalhe();
     render();
     // dentro do app: puxa o histórico recente automaticamente ao abrir
     if (window.Health && Health.naApp() && Health.status() === 'available') {
