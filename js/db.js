@@ -626,6 +626,21 @@ const MacroDB = (() => {
     notifyChange('saude');
   }
 
+  // Remove todos os registros de saúde de certos tipos (usado antes de regravar
+  // os totais diários agregados, para não misturar com dados antigos somados).
+  async function apagarSaudePorTipo(tipos) {
+    const set = new Set(tipos);
+    const todos = await getSaude();
+    let apagou = false;
+    for (const r of todos) {
+      if (set.has(r.tipo)) {
+        await apagarStore('saude', LS_SAUDE, r.id);
+        apagou = true;
+      }
+    }
+    if (apagou) notifyChange('saude');
+  }
+
   /* ---- Configurações ---- */
 
   function getSettings() {
@@ -931,6 +946,7 @@ const MacroDB = (() => {
     saveSaude,
     saveSaudeMuitos,
     deleteSaude,
+    apagarSaudePorTipo,
     novoId,
   };
 })();

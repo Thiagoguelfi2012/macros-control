@@ -2,25 +2,27 @@
  * Aba Saúde.
  *
  * Dentro do app (casca Android com Health Connect): ao abrir, pede permissão e
- * lê o histórico recente do Health Connect, grava no banco (store `saude`) e
- * exibe. Também dá para sincronizar manualmente a qualquer momento.
- *
- * Fora do app (navegador comum): entrada manual das medições. Em ambos os casos
- * os dados ficam no banco local e entram na sincronização da conta (sync.js).
+ * lê o histórico recente. Passos, calorias e distância vêm da AGREGAÇÃO do
+ * Health Connect (deduplicada entre fontes — igual ao Google Fit), não da soma
+ * de registros. O resto (batimentos, pressão, SpO2, temperatura, sono) vem das
+ * leituras. Fora do app: entrada manual. Em ambos os casos grava no banco local
+ * e entra na sincronização da conta.
  */
 (function () {
   const TIPOS = {
-    pressao: { nome: 'Pressão arterial', un: 'mmHg', icone: '🩸', par: true },
-    spo2: { nome: 'Oxigenação (SpO₂)', un: '%', icone: '🫁' },
-    batimentos: { nome: 'Batimentos', un: 'bpm', icone: '❤️' },
-    batimentos_repouso: { nome: 'Batimentos em repouso', un: 'bpm', icone: '🫀' },
-    passos: { nome: 'Passos', un: '', icone: '👟', diario: true, dec: 0 },
-    calorias: { nome: 'Calorias', un: 'kcal', icone: '🔥', diario: true, dec: 0 },
-    distancia: { nome: 'Distância', un: 'km', icone: '📏', diario: true, fator: 0.001, dec: 2 },
-    temperatura: { nome: 'Temperatura', un: '°C', icone: '🌡️', dec: 1 },
-    sono: { nome: 'Sono', un: 'h', icone: '🛏️', fator: 1 / 60, dec: 1 },
+    batimentos: { nome: 'Batimentos', un: 'bpm', icone: '❤️', modo: 'instantaneo', dec: 0 },
+    batimentos_repouso: { nome: 'Batimentos em repouso', un: 'bpm', icone: '🫀', modo: 'instantaneo', dec: 0 },
+    pressao: { nome: 'Pressão arterial', un: 'mmHg', icone: '🩸', modo: 'par' },
+    spo2: { nome: 'Oxigenação (SpO₂)', un: '%', icone: '🫁', modo: 'instantaneo', dec: 0 },
+    passos: { nome: 'Passos', un: '', icone: '👟', modo: 'cumulativo', dec: 0 },
+    calorias: { nome: 'Calorias', un: 'kcal', icone: '🔥', modo: 'cumulativo', dec: 0 },
+    distancia: { nome: 'Distância', un: 'km', icone: '📏', modo: 'cumulativo', fator: 0.001, dec: 2 },
+    sono: { nome: 'Sono', un: 'h', icone: '🛏️', modo: 'sessao', fator: 1 / 60, dec: 1 },
+    temperatura: { nome: 'Temperatura', un: '°C', icone: '🌡️', modo: 'instantaneo', dec: 1 },
   };
   const ORDEM = Object.keys(TIPOS);
+  const CUMULATIVOS = ORDEM.filter((t) => TIPOS[t].modo === 'cumulativo');
+  const LEITURA = ORDEM.filter((t) => TIPOS[t].modo !== 'cumulativo'); // instantâneos + sessão
 
   const $ = (s) => document.querySelector(s);
   const el = (tag, cls, html) => {
@@ -33,11 +35,19 @@
   const fmtNum = (v, dec = 0) =>
     Number(v).toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
+  // Dia no fuso LOCAL (não UTC) — senão os dias e "hoje" saem trocados.
+  function diaLocal(d) {
+    const x = new Date(d);
+    return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+  const diaDe = (ts) => diaLocal(new Date(ts));
+  const dataDoDia = (diaStr) => new Date(diaStr + 'T00:00:00'); // interpreta como local
+  const labelDia = (diaStr, opts) => dataDoDia(diaStr).toLocaleDateString('pt-BR', opts);
+
   function valorExibicao(tipo, valor, valor2) {
     const t = TIPOS[tipo];
-    const f = t.fator || 1;
-    if (t.par && valor2 != null) return `${fmtNum(valor, 0)}/${fmtNum(valor2, 0)}`;
-    return fmtNum(valor * f, t.dec ?? 0);
+    if (t.modo === 'par' && valor2 != null) return `${fmtNum(valor, 0)}/${fmtNum(valor2, 0)}`;
+    return fmtNum(valor * (t.fator || 1), t.dec ?? 0);
   }
 
   function quando(ts) {
@@ -48,10 +58,8 @@
     if (diff < 86400) return `há ${Math.round(diff / 3600)} h`;
     const dias = Math.round(diff / 86400);
     if (dias < 7) return `há ${dias} d`;
-    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    return labelDia(diaDe(ts), { day: '2-digit', month: '2-digit' });
   }
-
-  const diaDe = (ts) => new Date(ts).toISOString().slice(0, 10);
 
   // ---- sincronização com o Health Connect (só dentro do app) ----
 
@@ -59,8 +67,7 @@
 
   async function sincronizar(dias) {
     if (sincronizando || !window.Health || !Health.naApp()) return;
-    const st = Health.status();
-    if (st !== 'available') {
+    if (Health.status() !== 'available') {
       renderPainel();
       return;
     }
@@ -69,36 +76,57 @@
     try {
       const concedidas = await Health.pedirPermissoes();
       if (!Array.isArray(concedidas) || concedidas.length === 0) {
-        renderPainel('Permissão não concedida no Health Connect.');
         sincronizando = false;
+        renderPainel('Permissão não concedida no Health Connect.');
         return;
       }
+      const diasJanela = dias || 90;
       const fim = new Date();
-      const ini = new Date(fim.getTime() - (dias || 7) * 86400000);
-      const leituras = await Health.ler(ORDEM.join(','), ini.toISOString(), fim.toISOString());
-      const regs = prepararRegistros(Array.isArray(leituras) ? leituras : []);
-      const novos = await MacroDB.saveSaudeMuitos(regs);
+      const ini = new Date(fim.getTime() - diasJanela * 86400000);
+
+      // instantâneos + sono
+      const leituras = await Health.ler(LEITURA.join(','), ini.toISOString(), fim.toISOString());
+      await MacroDB.saveSaudeMuitos(prepararRegistros(Array.isArray(leituras) ? leituras : []));
+
+      // totais diários deduplicados
+      if (Health.temAgregacao && Health.temAgregacao()) {
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        const iniDia = diaLocal(ini);
+        const fimDia = diaLocal(new Date(Date.now() + 86400000)); // amanhã (fim exclusivo)
+        const ag = await Health.agregar(CUMULATIVOS.join(','), iniDia, fimDia, zone);
+        if (Array.isArray(ag) && !ag.some((x) => x && x.erro)) {
+          await MacroDB.apagarSaudePorTipo(CUMULATIVOS); // tira somas antigas
+          for (const x of ag) {
+            if (!x || !x.tipo || !x.dia || x.valor == null) continue;
+            await MacroDB.saveSaude({
+              tipo: x.tipo,
+              ts: x.dia + 'T12:00:00',
+              valor: Number(x.valor),
+              origem: 'healthconnect',
+              id: `${x.tipo}|${x.dia}`,
+            });
+          }
+        }
+      }
+
       localStorage.setItem('saudeUltimoSync', new Date().toISOString());
       sincronizando = false;
       await render();
-      if (novos === 0) renderPainel('Tudo em dia — nenhuma leitura nova.');
     } catch (e) {
       sincronizando = false;
       renderPainel('Erro ao sincronizar: ' + (e && e.message ? e.message : e));
     }
   }
 
-  // Normaliza as leituras do nativo em registros do banco. Reduz os batimentos
-  // a uma leitura a cada 10 min para não encher o banco.
+  // Normaliza leituras (instantâneos + sono). Reduz batimentos a 1 a cada 10 min.
   function prepararRegistros(leituras) {
     const out = [];
     const bucketHR = new Map();
     for (const r of leituras) {
       if (!r || r.erro || !r.tipo || !r.ts || r.valor == null) continue;
-      if (!TIPOS[r.tipo]) continue;
+      if (!TIPOS[r.tipo] || TIPOS[r.tipo].modo === 'cumulativo') continue;
       if (r.tipo === 'batimentos') {
-        const b = Math.floor(new Date(r.ts).getTime() / 600000);
-        bucketHR.set(b, r);
+        bucketHR.set(Math.floor(new Date(r.ts).getTime() / 600000), r);
         continue;
       }
       out.push(mkReg(r));
@@ -149,7 +177,7 @@
         <span class="sub">${msg || ultimoTxt}</span>
       </div>`;
     const b = $('#btn-sync');
-    if (b) b.onclick = () => sincronizar(30);
+    if (b) b.onclick = () => sincronizar(90);
   }
 
   function renderCards(todos) {
@@ -159,26 +187,16 @@
     const porTipo = {};
     for (const r of todos) (porTipo[r.tipo] = porTipo[r.tipo] || []).push(r);
 
+    const hoje = diaDe(Date.now());
     let algum = false;
     for (const tipo of ORDEM) {
       const lista = porTipo[tipo];
       if (!lista || !lista.length) continue;
       algum = true;
       const t = TIPOS[tipo];
-      let valorTxt;
-      let legenda;
-      if (t.diario) {
-        const porDia = {};
-        for (const r of lista) porDia[diaDe(r.ts)] = (porDia[diaDe(r.ts)] || 0) + Number(r.valor);
-        const dias = Object.keys(porDia).sort();
-        const ultimoDia = dias[dias.length - 1];
-        valorTxt = valorExibicao(tipo, porDia[ultimoDia], null);
-        legenda = ultimoDia === diaDe(new Date().toISOString()) ? 'hoje' : new Date(ultimoDia).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-      } else {
-        const r = lista[lista.length - 1];
-        valorTxt = valorExibicao(tipo, r.valor, r.valor2);
-        legenda = quando(r.ts);
-      }
+      const r = lista[lista.length - 1]; // getSaude vem ordenado por ts
+      const valorTxt = valorExibicao(tipo, r.valor, r.valor2);
+      const legenda = t.modo === 'cumulativo' ? (diaDe(r.ts) === hoje ? 'hoje' : labelDia(diaDe(r.ts), { day: '2-digit', month: '2-digit' })) : quando(r.ts);
       const card = el('div', 'saude-card clicavel');
       card.innerHTML = `
         <div class="saude-card-top"><span class="saude-ic">${t.icone}</span>${t.nome}</div>
@@ -204,14 +222,17 @@
       lista.innerHTML = `<p class="sub">Sem registros.</p>`;
       return;
     }
+    const cumulativo = atual && TIPOS[atual].modo === 'cumulativo';
     lista.innerHTML = '';
     for (const r of regs) {
       const linha = el('div', 'saude-linha');
-      const dt = new Date(r.ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      const quandoTxt = cumulativo
+        ? labelDia(diaDe(r.ts), { day: '2-digit', month: '2-digit' })
+        : new Date(r.ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
       const org = r.origem === 'manual' ? 'manual' : 'relógio';
       linha.innerHTML = `
         <span class="saude-linha-v">${valorExibicao(r.tipo, r.valor, r.valor2)} <span class="saude-un">${TIPOS[r.tipo].un}</span></span>
-        <span class="saude-linha-dt">${dt} · ${org}</span>
+        <span class="saude-linha-dt">${quandoTxt} · ${org}</span>
         <button class="btn-link saude-del" data-id="${r.id}">excluir</button>`;
       lista.appendChild(linha);
     }
@@ -230,13 +251,13 @@
     const porDia = {};
     for (const r of todos) if (r.tipo === 'passos') porDia[diaDe(r.ts)] = (porDia[diaDe(r.ts)] || 0) + Number(r.valor);
     const dias = [];
-    for (let i = 6; i >= 0; i--) dias.push(diaDe(new Date(Date.now() - i * 86400000).toISOString()));
+    for (let i = 6; i >= 0; i--) dias.push(diaLocal(new Date(Date.now() - i * 86400000)));
     const dados = dias.map((d) => porDia[d] || 0);
     const temDados = dados.some((x) => x > 0);
     const wrap = $('#saude-grafico-wrap');
     if (wrap) wrap.hidden = !temDados;
     if (!temDados) return;
-    const labels = dias.map((d) => new Date(d).toLocaleDateString('pt-BR', { weekday: 'short' }));
+    const labels = dias.map((d) => labelDia(d, { weekday: 'short' }));
     const css = getComputedStyle(document.body);
     const muted = css.getPropertyValue('--muted').trim() || '#888';
     const grid = css.getPropertyValue('--grid').trim() || '#ddd';
@@ -247,10 +268,7 @@
       data: { labels, datasets: [{ label: 'Passos', data: dados, backgroundColor: accent, borderRadius: 4 }] },
       options: {
         plugins: { legend: { display: false } },
-        scales: {
-          x: { ticks: { color: muted }, grid: { color: grid } },
-          y: { beginAtZero: true, ticks: { color: muted }, grid: { color: grid } },
-        },
+        scales: { x: { ticks: { color: muted }, grid: { color: grid } }, y: { beginAtZero: true, ticks: { color: muted }, grid: { color: grid } } },
       },
     });
   }
@@ -314,15 +332,15 @@
       return;
     }
 
-    const diario = t.diario || tipo === 'sono';
+    const barras = t.modo === 'cumulativo' || t.modo === 'sessao';
     let cfg;
-    if (diario) {
+    if (barras) {
       const porDia = {};
       for (const r of regs) porDia[diaDe(r.ts)] = (porDia[diaDe(r.ts)] || 0) + Number(r.valor);
       const dias = [];
-      for (let i = periodoDet - 1; i >= 0; i--) dias.push(diaDe(new Date(Date.now() - i * 86400000).toISOString()));
+      for (let i = periodoDet - 1; i >= 0; i--) dias.push(diaLocal(new Date(Date.now() - i * 86400000)));
       const dados = dias.map((d) => (porDia[d] || 0) * f);
-      const labels = dias.map((d) => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }));
+      const labels = dias.map((d) => labelDia(d, { day: '2-digit', month: '2-digit' }));
       cfg = {
         type: 'bar',
         data: { labels, datasets: [{ data: dados, backgroundColor: accent, borderRadius: 4 }] },
@@ -339,7 +357,7 @@
         return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
       });
       const ponto = pts.length > 40 ? 0 : 2;
-      if (t.par) {
+      if (t.modo === 'par') {
         const sys = pts.map((r) => Number(r.valor));
         const dia = pts.map((r) => (r.valor2 != null ? Number(r.valor2) : null));
         cfg = {
@@ -403,7 +421,7 @@
       dt.value = agora.toISOString().slice(0, 16);
     }
     const ajustar = () => {
-      const par = TIPOS[selT.value] && TIPOS[selT.value].par;
+      const par = TIPOS[selT.value] && TIPOS[selT.value].modo === 'par';
       const campo2 = $('#man-valor2-campo');
       if (campo2) campo2.hidden = !par;
       const un = $('#man-un');
@@ -422,15 +440,14 @@
           return;
         }
         const reg = { tipo, valor: v, origem: 'manual' };
-        if (TIPOS[tipo].par) {
+        if (TIPOS[tipo].modo === 'par') {
           const v2 = parseFloat(($('#man-valor2').value || '').replace(',', '.'));
           if (isFinite(v2)) reg.valor2 = v2;
         }
         const dtv = $('#man-data').value;
         reg.ts = dtv ? new Date(dtv).toISOString() : new Date().toISOString();
-        // distância em km e sono em h digitados → guardamos na unidade base (m, min)
-        if (tipo === 'distancia') reg.valor = v / 0.001;
-        if (tipo === 'sono') reg.valor = v * 60;
+        if (tipo === 'distancia') reg.valor = v / 0.001; // km → m
+        if (tipo === 'sono') reg.valor = v * 60; // h → min
         await MacroDB.saveSaude(reg);
         $('#man-valor').value = '';
         if ($('#man-valor2')) $('#man-valor2').value = '';
@@ -443,9 +460,8 @@
     montarFormManual();
     montarDetalhe();
     render();
-    // dentro do app: puxa o histórico recente automaticamente ao abrir
     if (window.Health && Health.naApp() && Health.status() === 'available') {
-      sincronizar(30);
+      sincronizar(90);
     }
     if (MacroDB.onChange) MacroDB.onChange((tipo) => { if (tipo === 'saude' || tipo === 'limpeza') render(); });
   }

@@ -84,5 +84,17 @@
     ler(tiposCsv, iniISO, fimISO) {
       return chamar('read', tiposCsv, iniISO, fimISO);
     },
+    // totais diários deduplicados (passos/calorias/distância); dias YYYY-MM-DD
+    agregar(tiposCsv, iniDia, fimDia, zone) {
+      return chamar('aggregate', tiposCsv, iniDia, fimDia, zone || '');
+    },
+    temAgregacao() {
+      try {
+        const ah = window.AndroidHealth;
+        return !!(ah && typeof ah.aggregate === 'function');
+      } catch {
+        return false;
+      }
+    },
   };
 })();
