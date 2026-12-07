@@ -20,8 +20,12 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import java.time.LocalDate
+import java.time.Period
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -124,6 +128,14 @@ class MainActivity : AppCompatActivity() {
         return o
     }
 
+    private fun aggObj(tipo: String, dia: String, valor: Double): JSONObject {
+        val o = JSONObject()
+        o.put("tipo", tipo)
+        o.put("dia", dia)
+        o.put("valor", valor)
+        return o
+    }
+
     private suspend fun lerTipo(client: HealthConnectClient, t: String, range: TimeRangeFilter, out: JSONArray) {
         when (t) {
             "passos" -> client.readRecords(ReadRecordsRequest(StepsRecord::class, range)).records
@@ -192,6 +204,51 @@ class MainActivity : AppCompatActivity() {
                             } catch (_: Exception) {
                                 // tipo sem permissão/sem dados: ignora e segue
                             }
+                        }
+                    }
+                } catch (e: Exception) {
+                    val err = JSONObject()
+                    err.put("erro", e.message ?: e.toString())
+                    out.put(err)
+                }
+                resolve(reqId, out.toString())
+            }
+        }
+
+        // Totais diários DEDUPLICADOS (passos/calorias/distancia). A agregação do
+        // Health Connect resolve sobreposição entre fontes — igual ao que o Google
+        // Fit mostra — em vez de somar registros repetidos. Dias no fuso informado.
+        @JavascriptInterface
+        fun aggregate(reqId: String, tiposCsv: String, iniDia: String, fimDia: String, zoneIdStr: String) {
+            scope.launch {
+                val out = JSONArray()
+                try {
+                    val client = HealthConnectClient.getOrCreate(this@MainActivity)
+                    val ini = LocalDate.parse(iniDia).atStartOfDay()
+                    val fim = LocalDate.parse(fimDia).atStartOfDay()
+                    val tipos = tiposCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    val metrics = mutableSetOf<androidx.health.connect.client.aggregate.AggregateMetric<*>>()
+                    if (tipos.contains("passos")) metrics.add(StepsRecord.COUNT_TOTAL)
+                    if (tipos.contains("calorias")) metrics.add(TotalCaloriesBurnedRecord.ENERGY_TOTAL)
+                    if (tipos.contains("distancia")) metrics.add(DistanceRecord.DISTANCE_TOTAL)
+                    if (metrics.isEmpty()) {
+                        resolve(reqId, "[]")
+                        return@launch
+                    }
+                    withContext(Dispatchers.IO) {
+                        val resp = client.aggregateGroupByPeriod(
+                            AggregateGroupByPeriodRequest(
+                                metrics = metrics,
+                                timeRangeFilter = TimeRangeFilter.between(ini, fim),
+                                timeRangeSlicer = Period.ofDays(1)
+                            )
+                        )
+                        for (bucket in resp) {
+                            val dia = bucket.startTime.toLocalDate().toString()
+                            val r = bucket.result
+                            r[StepsRecord.COUNT_TOTAL]?.let { out.put(aggObj("passos", dia, it.toDouble())) }
+                            r[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.let { out.put(aggObj("calorias", dia, it.inKilocalories)) }
+                            r[DistanceRecord.DISTANCE_TOTAL]?.let { out.put(aggObj("distancia", dia, it.inMeters)) }
                         }
                     }
                 } catch (e: Exception) {
