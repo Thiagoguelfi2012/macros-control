@@ -126,16 +126,34 @@
       const leituras = await Health.ler(LEITURA.join(','), ini.toISOString(), fim.toISOString(), origensCsv);
       const regs = prepararRegistros(Array.isArray(leituras) ? leituras : []);
 
+      const agora = new Date();
       let regsAg = [];
       if (Health.temAgregacao && Health.temAgregacao()) {
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
         const iniDia = diaLocal(ini);
         const fimDia = diaLocal(new Date(Date.now() + 86400000)); // amanhã (fim exclusivo)
-        const ag = await Health.agregar(CUMULATIVOS.join(','), iniDia, fimDia, zone, origensCsv);
+        // passos e distância: agregação deduplicada entre fontes
+        const ag = await Health.agregar('passos,distancia', iniDia, fimDia, zone, origensCsv);
         if (Array.isArray(ag) && !ag.some((x) => x && x.erro)) {
           regsAg = ag
             .filter((x) => x && x.tipo && x.dia && x.valor != null)
             .map((x) => ({ tipo: x.tipo, ts: x.dia + 'T12:00:00', valor: Number(x.valor), origem: 'healthconnect', id: `${x.tipo}|${x.dia}` }));
+        }
+      }
+
+      // Calorias: o Google grava uma projeção do resto do dia (horário futuro).
+      // Somamos só os segmentos já ocorridos (até agora), como o próprio Google exibe.
+      const calRecs = await Health.ler('calorias', ini.toISOString(), agora.toISOString(), origensCsv);
+      if (Array.isArray(calRecs)) {
+        const porDia = {};
+        for (const r of calRecs) {
+          if (!r || r.erro || r.tipo !== 'calorias' || !r.ts || r.valor == null) continue;
+          if (new Date(r.ts) > agora) continue; // ignora projeção futura
+          const d = diaDe(r.ts);
+          porDia[d] = (porDia[d] || 0) + Number(r.valor);
+        }
+        for (const d in porDia) {
+          regsAg.push({ tipo: 'calorias', ts: d + 'T12:00:00', valor: porDia[d], origem: 'healthconnect', id: `calorias|${d}` });
         }
       }
 
@@ -453,35 +471,6 @@
     }
     if (chartDet) chartDet.destroy();
     chartDet = new Chart($('#det-grafico').getContext('2d'), cfg);
-
-    // Diagnóstico: total de HOJE por fonte + combinado (só cumulativos, no app).
-    if (t.modo === 'cumulativo' && window.Health && Health.naApp() && Health.temFontes && Health.temFontes()) {
-      try {
-        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-        const hojeD = diaLocal(new Date());
-        const amanha = diaLocal(new Date(Date.now() + 86400000));
-        const hojeIni = new Date(hojeD + 'T00:00:00').toISOString();
-        const agoraISO = new Date().toISOString();
-        const totalFonte = async (p) => {
-          const a = await Health.agregar(tipo, hojeD, amanha, zone, p);
-          return (Array.isArray(a) ? a : [])
-            .filter((x) => x && x.tipo === tipo && x.valor != null)
-            .reduce((s, x) => s + Number(x.valor), 0);
-        };
-        const fs = await Health.fontes(tipo, hojeIni, agoraISO);
-        const linhas = [];
-        if (Array.isArray(fs)) {
-          for (const p of fs) linhas.push(`${nomeFonte(p)}: ${fmtNum((await totalFonte(p)) * f, dec)}`);
-        }
-        const todas = await totalFonte('');
-        let txt = `<div style="margin-top:8px;opacity:.85">Hoje — todas as fontes: <b>${fmtNum(todas * f, dec)}</b> ${t.un}`;
-        txt += linhas.length ? `<br>por fonte: ${linhas.join(' · ')}` : `<br>(nenhuma fonte reportada p/ este tipo hoje)`;
-        txt += `</div>`;
-        if (tipoDet === tipo) statsEl.innerHTML += txt;
-      } catch (e) {
-        if (tipoDet === tipo) statsEl.innerHTML += `<div style="margin-top:8px;opacity:.6">diagnóstico falhou: ${(e && e.message) || e}</div>`;
-      }
-    }
   }
 
   function montarDetalhe() {
