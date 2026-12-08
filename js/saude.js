@@ -122,8 +122,10 @@
       }
       const origensCsv = origensEfetivas().join(',');
 
-      // lê tudo da fonte escolhida ANTES de mexer no banco
-      const leituras = await Health.ler(LEITURA.join(','), ini.toISOString(), fim.toISOString(), origensCsv);
+      // Instantâneos + sono vêm do relógio (QWatch): lê de TODAS as fontes,
+      // sem o filtro — o filtro só faz sentido para passos/calorias/distância,
+      // onde há disputa entre o relógio e a estimativa do Google.
+      const leituras = await Health.ler(LEITURA.join(','), ini.toISOString(), fim.toISOString(), '');
       const regs = prepararRegistros(Array.isArray(leituras) ? leituras : []);
 
       const agora = new Date();
