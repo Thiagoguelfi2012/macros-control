@@ -77,6 +77,7 @@ export const SORVETES = [
   { n: 'Milk shake Chiquinho Sorvetes', kcal: 180, p: 3.5, c: 26, g: 6.5, m: [['copo (300 ml)', 300], ['copo grande (500 ml)', 500]] },
   { n: 'Açaí com adicionais (sorveteria)', kcal: 175, p: 2, c: 30, g: 5, m: [['pote (300 g)', 300], ['pote grande (500 g)', 500]] },
   { n: 'Casquinha de sorvete (baunilha, sorveteria)', kcal: 210, p: 3.5, c: 30, g: 8, m: [['casquinha (110 g)', 110]] },
+  { n: 'Casquinha de Blocks (Los Los) — estimativa', kcal: 255, p: 3.5, c: 32, g: 12, m: [['casquinha (150 g)', 150], ['casquinha grande (200 g)', 200]] },
   { n: 'Sorvete de massa em bola (sorveteria)', kcal: 200, p: 3.5, c: 25, g: 10, m: [['bola (60 g)', 60], ['duas bolas (120 g)', 120]] },
   { n: 'Milk shake de chocolate (sorveteria)', kcal: 185, p: 3.5, c: 27, g: 6.5, m: [['copo (300 ml)', 300], ['copo grande (500 ml)', 500]] },
 ];
