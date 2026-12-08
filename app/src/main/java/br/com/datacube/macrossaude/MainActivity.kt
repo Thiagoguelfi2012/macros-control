@@ -1,13 +1,18 @@
 package br.com.datacube.macrossaude
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
@@ -78,6 +83,77 @@ class MainActivity : AppCompatActivity() {
             pendingPermReq = ""
         }
 
+    // ---- BLE (ler o relógio direto; experimental) ----
+    private var ble: BleManager? = null
+    private var pedirScanDepois = false
+    private val blePermLauncher: ActivityResultLauncher<Array<String>> =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+            val ok = res.values.all { it }
+            if (ok && pedirScanDepois) {
+                pedirScanDepois = false
+                bleMgr().scan()
+            } else if (!ok) {
+                jsBle("window.__bleEvent && window.__bleEvent('erro:permissao')")
+            }
+        }
+
+    private fun blePerms(): Array<String> =
+        if (Build.VERSION.SDK_INT >= 31)
+            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        else
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    private fun bleMgr(): BleManager {
+        if (ble == null) {
+            ble = BleManager(this, object : BleManager.Ouvinte {
+                override fun onScan(json: String) { jsBle("window.__bleScan && window.__bleScan(${jsStr(json)})") }
+                override fun onEvent(tipo: String) { jsBle("window.__bleEvent && window.__bleEvent(${jsStr(tipo)})") }
+                override fun onData(hex: String) { jsBle("window.__bleData && window.__bleData(${jsStr(hex)})") }
+            })
+        }
+        return ble!!
+    }
+
+    private fun jsBle(code: String) { runOnUiThread { webView.evaluateJavascript(code, null) } }
+    private fun jsStr(s: String): String = "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+    private fun hexToBytes(hex: String): ByteArray {
+        val limpo = hex.replace(" ", "").replace(":", "")
+        val n = limpo.length / 2
+        val out = ByteArray(n)
+        for (i in 0 until n) {
+            out[i] = ((Character.digit(limpo[i * 2], 16) shl 4) + Character.digit(limpo[i * 2 + 1], 16)).toByte()
+        }
+        return out
+    }
+
+    inner class BleBridge {
+        @JavascriptInterface
+        fun suportado(): Boolean = packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
+
+        @JavascriptInterface
+        fun scan() {
+            val faltam = blePerms().any {
+                ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (faltam) {
+                pedirScanDepois = true
+                runOnUiThread { blePermLauncher.launch(blePerms()) }
+            } else {
+                bleMgr().scan()
+            }
+        }
+
+        @JavascriptInterface
+        fun connect(address: String) { bleMgr().connect(address) }
+
+        @JavascriptInterface
+        fun send(hex: String): Boolean = bleMgr().send(hexToBytes(hex))
+
+        @JavascriptInterface
+        fun disconnect() { bleMgr().disconnect() }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,6 +181,7 @@ class MainActivity : AppCompatActivity() {
         webView.settings.databaseEnabled = true
         webView.webViewClient = WebViewClient()
         webView.addJavascriptInterface(Bridge(), "AndroidHealth")
+        webView.addJavascriptInterface(BleBridge(), "AndroidBle")
         webView.loadUrl(appUrl)
     }
 
