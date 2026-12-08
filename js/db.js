@@ -641,13 +641,14 @@ const MacroDB = (() => {
     if (apagou) notifyChange('saude');
   }
 
-  // Remove tudo que veio do Health Connect (mantém o que foi registrado à mão).
-  // Usado ao sincronizar: a fonte escolhida passa a ser a única verdade.
+  // Remove só o que veio do Health Connect (preserva o manual e o do relógio).
+  // Usado ao sincronizar: o HC é regravado, mas as leituras do relógio e as
+  // manuais ficam — o relógio apenas complementa/atualiza os dados do Google.
   async function apagarSaudeNaoManual() {
     const todos = await getSaude();
     let apagou = false;
     for (const r of todos) {
-      if (r.origem !== 'manual') {
+      if (r.origem === 'healthconnect') {
         await apagarStore('saude', LS_SAUDE, r.id);
         apagou = true;
       }

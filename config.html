@@ -6,6 +6,18 @@
   <title>Ajustes — Controle de Macros</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="css/app.css?v=e705feb4" />
+  <style>
+    #relogio-sec h4 { margin: 0 0 6px; font-size: 14px; }
+    .rel-devs { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+    .rel-dev { text-align: left; }
+    .rel-dias { display: inline-flex; gap: 4px; }
+    .rel-dia { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); }
+    .rel-time { background: var(--page); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+    .rel-alarme { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .rel-alarme-h { font-weight: 700; font-size: 16px; min-width: 56px; }
+    .rel-alarme-d { flex: 1; }
+    .rel-sw { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+  </style>
 </head>
 <body>
   <div class="barras">
@@ -176,13 +188,17 @@
       <p class="cad-hint" id="base-info" style="margin-top:10px"></p>
     </div>
 
+    <div class="settings-card" id="relogio-sec"></div>
+
   </main>
 
-  <script src="js/db.js?v=8ba7022d"></script>
+  <script src="js/db.js?v=1ff3dc58"></script>
   <script src="js/sync.js?v=bc4146c6"></script>
   <script src="js/login-gate.js?v=85c88240"></script>
   <script src="js/sugestao.js?v=8f80fe5e"></script>
   <script src="js/config.js?v=03d8f401"></script>
+  <script src="js/ble.js?v=d1178a3c"></script>
+  <script src="js/relogio.js?v=47a3d54d"></script>
   <script src="js/agua-aviso.js?v=e9d2f26a"></script>
   <script src="js/refresh.js?v=5d27466c"></script>
 </body>
