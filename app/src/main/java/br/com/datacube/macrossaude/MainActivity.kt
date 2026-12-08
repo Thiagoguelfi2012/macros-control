@@ -25,6 +25,7 @@ import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.Period
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
@@ -272,7 +273,13 @@ class MainActivity : AppCompatActivity() {
                 try {
                     val client = HealthConnectClient.getOrCreate(this@MainActivity)
                     val ini = LocalDate.parse(iniDia).atStartOfDay()
-                    val fim = LocalDate.parse(fimDia).atStartOfDay()
+                    // fim pode ser uma data (YYYY-MM-DD, início do dia) ou um
+                    // instante ISO com 'T' (ex.: agora) — para o dia atual ir só
+                    // até agora e não incluir a projeção futura do Google.
+                    val fim = if (fimDia.contains("T"))
+                        LocalDateTime.ofInstant(Instant.parse(fimDia), ZoneId.systemDefault())
+                    else
+                        LocalDate.parse(fimDia).atStartOfDay()
                     val origins = parseOrigins(originsCsv)
                     val tipos = tiposCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                     val metrics = mutableSetOf<androidx.health.connect.client.aggregate.AggregateMetric<*>>()
