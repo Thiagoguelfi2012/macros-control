@@ -29,6 +29,16 @@
     #saude-grafico-wrap { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 18px; }
     #saude-grafico { max-height: 200px; }
     .saude-sec-tit { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 18px 0 8px; }
+    .ble-box { margin: 20px 0 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+    .ble-box summary { padding: 12px 14px; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--muted); }
+    .ble-inner { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+    .ble-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ble-row input { flex: 1; min-width: 120px; background: var(--page); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+    .ble-devs { display: flex; flex-direction: column; gap: 6px; }
+    .ble-dev, .ble-cmd, .ble-row button { background: var(--page); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; cursor: pointer; text-align: left; }
+    .ble-cmds { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ble-chk { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    .ble-log { background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-size: 11px; line-height: 1.4; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-all; color: var(--ink); }
     .saude-card.clicavel { cursor: pointer; transition: transform .06s; }
     .saude-card.clicavel:active { transform: scale(.985); }
     .saude-modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; z-index: 1000; }
@@ -108,6 +118,8 @@
       </div>
     </div>
     <div id="saude-hist-lista" aria-live="polite"></div>
+
+    <div id="ble-painel"></div>
   </main>
 
   <!-- ---- Detalhe de uma métrica ---- -->
@@ -139,6 +151,7 @@
   <script src="js/login-gate.js?v=85c88240"></script>
   <script src="js/bridge.js?v=5825532d"></script>
   <script src="js/saude.js?v=320bb84b"></script>
+  <script src="js/ble.js?v=f383f9e9"></script>
   <script src="js/agua-aviso.js?v=e9d2f26a"></script>
   <script src="js/refresh.js?v=5d27466c"></script>
 </body>
