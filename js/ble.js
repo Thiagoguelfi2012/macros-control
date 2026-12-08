@@ -129,39 +129,52 @@
     // tem dado útil se algum byte 2..14 (além do key e do echo byte1) for != 0
     return /[1-9a-f]/.test(hex.slice(4, 30));
   }
-  async function varrer(de, ate, modo, onFrame, onFim) {
+  // Resiliente: se o relógio cair, reconecta e continua de onde parou,
+  // anotando a chave que precedeu a queda.
+  async function varrer(de, ate, modo, cbs) {
     if (varrendo) return;
     varrendo = true;
-    const respostas = {}; // key -> Set(hex)
+    const onFrame = (cbs && cbs.onFrame) || (() => {});
+    const onLog = (cbs && cbs.onLog) || (() => {});
+    const onProg = (cbs && cbs.onProg) || (() => {});
+    const onFim = (cbs && cbs.onFim) || (() => {});
+    const respostas = {};
+    const suspeitas = new Set();
     const cb = (hex) => {
       const k = parseInt(hex.slice(0, 2), 16) & 0x7f;
       (respostas[k] = respostas[k] || new Set()).add(hex);
-      if (onFrame) onFrame(hex);
+      onFrame(hex);
     };
     subsData.push(cb);
-    try {
-      await BLE.ensureConnected();
-    } catch (e) {
-      /* tenta mesmo assim se já estava conectado */
+    let k = de;
+    while (k <= ate && varrendo) {
+      if (!conectado) {
+        onLog(`reconectando…`);
+        try { await BLE.ensureConnected(); await sleep(900); }
+        catch { await sleep(1500); continue; } // tenta o mesmo k de novo
+      }
+      onProg(k);
+      BLE.send(frame16(k, modo === 1 ? [1] : [], false));
+      await sleep(600);
+      if (!conectado) {
+        suspeitas.add(k);
+        onLog(`desconectou após 0x${k.toString(16)} — reconectando`);
+        await sleep(1500);
+      }
+      k++;
     }
-    for (let k = de; k <= ate && varrendo; k++) {
-      const h = frame16(k, modo === 1 ? [1] : [], false);
-      BLE.send(h);
-      await sleep(350);
-    }
-    await sleep(1500);
+    await sleep(1200);
     BLE.off(subsData, cb);
     varrendo = false;
-    // monta resumo
-    let txt = `RESUMO (de 0x${de.toString(16)} a 0x${ate.toString(16)}, modo ${modo === 1 ? 'iniciar' : 'consulta'}):\n`;
+    let txt = `RESUMO (0x${de.toString(16)}..0x${ate.toString(16)}, modo ${modo === 1 ? 'iniciar' : 'consulta'}):\n`;
+    if (suspeitas.size) txt += `desconexões após: ${[...suspeitas].map((x) => '0x' + x.toString(16)).join(', ')}\n`;
     const keys = Object.keys(respostas).map(Number).sort((a, b) => a - b);
     if (!keys.length) txt += '(sem respostas)';
-    for (const k of keys) {
-      const hs = [...respostas[k]];
-      const temDado = hs.some(ehDado);
-      txt += `${temDado ? '★ ' : '  '}0x${k.toString(16).padStart(2, '0')}: ${hs.join('  ')}\n`;
+    for (const kk of keys) {
+      const hs = [...respostas[kk]];
+      txt += `${hs.some(ehDado) ? '★ ' : '  '}0x${kk.toString(16).padStart(2, '0')}: ${hs.join('  ')}\n`;
     }
-    if (onFim) onFim(txt);
+    onFim(txt);
   }
   BLE.varrer = varrer;
   BLE.pararVarredura = () => { varrendo = false; };
@@ -299,13 +312,12 @@
       btnParar.disabled = false;
       if (resumoEl) resumoEl.textContent = 'varrendo…';
       log('*', `varredura 0x${de.toString(16)}..0x${ate.toString(16)} modo=${modo}`);
-      await BLE.varrer(
-        de,
-        ate,
-        modo,
-        (hex) => log('<', hex),
-        (txt) => { if (resumoEl) resumoEl.textContent = txt; },
-      );
+      await BLE.varrer(de, ate, modo, {
+        onFrame: (hex) => log('<', hex),
+        onLog: (m) => log('*', m),
+        onProg: (k) => { if (resumoEl) resumoEl.textContent = `varrendo… 0x${k.toString(16)}`; },
+        onFim: (txt) => { if (resumoEl) resumoEl.textContent = txt; },
+      });
       btnVarrer.disabled = false;
       btnParar.disabled = true;
     };
