@@ -85,7 +85,7 @@ export const MARCAS = [
   { n: 'Iogurte grego Danone tradicional', kcal: 118, p: 4.8, c: 15.8, g: 4, m: [['pote (90 g)', 90]] },
   { n: 'Iogurte grego Nestlé tradicional', kcal: 120, p: 5, c: 15.6, g: 4.2, m: [['pote (90 g)', 90]] },
   { n: 'Iogurte YoPRO 15g proteínas morango', kcal: 64, p: 6, c: 6.8, g: 1.2, l: 1, m: [['garrafa (250 ml)', 250]] },
-  { n: 'Iogurte YoPRO 25g proteínas chocolate', kcal: 76, p: 10, c: 6.8, g: 1.2, l: 1, m: [['garrafa (250 ml)', 250]] },
+  { n: 'Iogurte YoPRO 23g proteínas chocolate', kcal: 68, p: 9.2, c: 5, g: 1.1, l: 1, m: [['garrafa (250 ml)', 250]] },
   { n: 'Iogurte proteico Piracanjuba Whey ProForce morango', kcal: 62, p: 8.6, c: 6.6, g: 0, l: 1, m: [['garrafa (250 ml)', 250]] },
 
   // Piracanjuba ProForce — a linha proteica que até pouco tempo se chamava
