@@ -287,10 +287,12 @@
 
   let tipoDet = null;
   let periodoDet = 30;
+  let offsetDias = 0; // quantos dias atrás a janela está deslocada (0 = até agora)
   let chartDet = null;
 
   function abrirDetalhe(tipo) {
     tipoDet = tipo;
+    offsetDias = 0;
     const back = $('#saude-det');
     if (!back) return;
     const t = TIPOS[tipo];
@@ -316,9 +318,24 @@
     const t = TIPOS[tipo];
     const f = t.fator || 1;
     const dec = t.dec ?? 0;
-    const ini = new Date(Date.now() - periodoDet * 86400000);
+
+    const fimJanela = new Date(Date.now() - offsetDias * 86400000);
+    const iniJanela = new Date(fimJanela.getTime() - periodoDet * 86400000);
     const todos = await MacroDB.getSaude();
-    const regs = todos.filter((r) => r.tipo === tipo && new Date(r.ts) >= ini);
+    const regs = todos.filter((r) => {
+      const d = new Date(r.ts);
+      return r.tipo === tipo && d >= iniJanela && d <= fimJanela;
+    });
+
+    // rótulo do intervalo + estado das setas
+    const rangeEl = $('#det-range');
+    if (rangeEl) {
+      rangeEl.textContent = periodoDet <= 1
+        ? labelDia(diaLocal(fimJanela), { day: '2-digit', month: '2-digit' }) + (offsetDias === 0 ? ' (hoje)' : '')
+        : `${labelDia(diaLocal(iniJanela), { day: '2-digit', month: '2-digit' })} – ${labelDia(diaLocal(fimJanela), { day: '2-digit', month: '2-digit' })}`;
+    }
+    const proxBtn = $('#det-prox');
+    if (proxBtn) proxBtn.disabled = offsetDias <= 0;
 
     const css = getComputedStyle(document.body);
     const muted = css.getPropertyValue('--muted').trim() || '#888';
@@ -326,6 +343,16 @@
     const accent = css.getPropertyValue('--accent').trim() || '#3987e5';
     const comumX = { ticks: { color: muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { color: grid } };
     const comumY = { ticks: { color: muted }, grid: { color: grid } };
+    const interaction = { mode: 'index', intersect: false };
+    const tooltip = {
+      enabled: true,
+      callbacks: {
+        label: (item) => {
+          const nome = item.dataset.label ? item.dataset.label + ': ' : '';
+          return `${nome}${item.formattedValue} ${t.un}`.trim();
+        },
+      },
+    };
 
     const statsEl = $('#det-stats');
     if (!regs.length) {
@@ -340,13 +367,14 @@
       const porDia = {};
       for (const r of regs) porDia[diaDe(r.ts)] = (porDia[diaDe(r.ts)] || 0) + Number(r.valor);
       const dias = [];
-      for (let i = periodoDet - 1; i >= 0; i--) dias.push(diaLocal(new Date(Date.now() - i * 86400000)));
+      const nDias = Math.max(1, periodoDet);
+      for (let i = nDias - 1; i >= 0; i--) dias.push(diaLocal(new Date(fimJanela.getTime() - i * 86400000)));
       const dados = dias.map((d) => (porDia[d] || 0) * f);
       const labels = dias.map((d) => labelDia(d, { day: '2-digit', month: '2-digit' }));
       cfg = {
         type: 'bar',
         data: { labels, datasets: [{ data: dados, backgroundColor: accent, borderRadius: 4 }] },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: comumX, y: { beginAtZero: true, ...comumY } } },
+        options: { responsive: true, maintainAspectRatio: false, interaction, plugins: { legend: { display: false }, tooltip }, scales: { x: comumX, y: { beginAtZero: true, ...comumY } } },
       };
       const diasComDado = dias.filter((d) => porDia[d] != null);
       const total = dados.reduce((a, b) => a + b, 0);
@@ -367,11 +395,11 @@
           data: {
             labels,
             datasets: [
-              { label: 'Sistólica', data: sys, borderColor: accent, backgroundColor: accent, tension: 0.3, pointRadius: ponto },
-              { label: 'Diastólica', data: dia, borderColor: '#e06666', backgroundColor: '#e06666', tension: 0.3, pointRadius: ponto },
+              { label: 'Sistólica', data: sys, borderColor: accent, backgroundColor: accent, tension: 0.3, pointRadius: ponto, pointHitRadius: 10 },
+              { label: 'Diastólica', data: dia, borderColor: '#e06666', backgroundColor: '#e06666', tension: 0.3, pointRadius: ponto, pointHitRadius: 10 },
             ],
           },
-          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: muted } } }, scales: { x: comumX, y: comumY } },
+          options: { responsive: true, maintainAspectRatio: false, interaction, plugins: { legend: { labels: { color: muted } }, tooltip }, scales: { x: comumX, y: comumY } },
         };
         const ult = pts[pts.length - 1];
         const avgS = Math.round(sys.reduce((a, b) => a + b, 0) / sys.length);
@@ -380,8 +408,8 @@
         const vals = pts.map((r) => Number(r.valor) * f);
         cfg = {
           type: 'line',
-          data: { labels, datasets: [{ data: vals, borderColor: accent, backgroundColor: accent, tension: 0.3, pointRadius: ponto }] },
-          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: comumX, y: comumY } },
+          data: { labels, datasets: [{ data: vals, borderColor: accent, backgroundColor: accent, tension: 0.3, pointRadius: ponto, pointHitRadius: 10 }] },
+          options: { responsive: true, maintainAspectRatio: false, interaction, plugins: { legend: { display: false }, tooltip }, scales: { x: comumX, y: comumY } },
         };
         const min = Math.min(...vals);
         const max = Math.max(...vals);
@@ -404,10 +432,15 @@
       pers.querySelectorAll('button').forEach((b) => {
         b.onclick = () => {
           periodoDet = Number(b.dataset.d);
+          offsetDias = 0;
           pers.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
           renderDetalhe();
         };
       });
+    const ant = $('#det-ant');
+    const prox = $('#det-prox');
+    if (ant) ant.onclick = () => { offsetDias += periodoDet; renderDetalhe(); };
+    if (prox) prox.onclick = () => { offsetDias = Math.max(0, offsetDias - periodoDet); renderDetalhe(); };
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !back.hidden) fecharDetalhe(); });
   }
 

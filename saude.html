@@ -41,6 +41,10 @@
     .det-periodos { display: flex; gap: 6px; margin: 14px 0 4px; }
     .det-periodos button { padding: 6px 14px; border: 1px solid var(--border); background: transparent; color: var(--ink); border-radius: 999px; font-size: 13px; cursor: pointer; }
     .det-periodos button.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .det-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 2px; }
+    .det-nav button { width: 40px; padding: 4px 0; border: 1px solid var(--border); background: transparent; color: var(--ink); border-radius: 8px; font-size: 18px; line-height: 1; cursor: pointer; }
+    .det-nav button:disabled { opacity: .35; cursor: default; }
+    #det-range { flex: 1; text-align: center; font-size: 12.5px; color: var(--muted); }
     .det-grafico-box { position: relative; height: 260px; margin-top: 10px; }
     .det-stats { margin-top: 12px; font-size: 13px; color: var(--muted); }
     .det-stats b { color: var(--ink); }
@@ -114,9 +118,15 @@
         <button class="det-fechar" id="det-fechar" type="button" aria-label="Fechar">×</button>
       </div>
       <div class="det-periodos" id="det-periodos">
+        <button type="button" data-d="1">1 dia</button>
         <button type="button" data-d="7">7 dias</button>
         <button type="button" data-d="30" class="active">30 dias</button>
         <button type="button" data-d="90">90 dias</button>
+      </div>
+      <div class="det-nav">
+        <button type="button" id="det-ant" aria-label="Período anterior">‹</button>
+        <span id="det-range"></span>
+        <button type="button" id="det-prox" aria-label="Próximo período">›</button>
       </div>
       <div class="det-grafico-box"><canvas id="det-grafico"></canvas></div>
       <div class="det-stats" id="det-stats"></div>
@@ -128,7 +138,7 @@
   <script src="js/sync.js?v=bc4146c6"></script>
   <script src="js/login-gate.js?v=85c88240"></script>
   <script src="js/bridge.js?v=5825532d"></script>
-  <script src="js/saude.js?v=aa3d126a"></script>
+  <script src="js/saude.js?v=da17af59"></script>
   <script src="js/agua-aviso.js?v=e9d2f26a"></script>
   <script src="js/refresh.js?v=5d27466c"></script>
 </body>
