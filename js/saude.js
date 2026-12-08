@@ -24,29 +24,6 @@
   const CUMULATIVOS = ORDEM.filter((t) => TIPOS[t].modo === 'cumulativo');
   const LEITURA = ORDEM.filter((t) => TIPOS[t].modo !== 'cumulativo'); // instantâneos + sessão
 
-  // Fonte dos dados (qual app do Health Connect usar). 'auto' = tudo menos o
-  // Google (fica só o relógio), 'todas' = soma tudo, ou um pacote específico.
-  const FONTE_KEY = 'saudeFonte';
-  const NOMES_FONTE = {
-    'com.google.android.apps.fitness': 'Google Fit',
-    'com.google.android.gms': 'Google',
-  };
-  let fontesDisp = [];
-  try {
-    fontesDisp = JSON.parse(localStorage.getItem('saudeFontesDisp') || '[]');
-  } catch {
-    fontesDisp = [];
-  }
-  const getFonte = () => localStorage.getItem(FONTE_KEY) || 'google';
-  const nomeFonte = (p) => NOMES_FONTE[p] || p;
-  function origensEfetivas() {
-    const pref = getFonte();
-    if (pref === 'todas') return []; // tudo (sem filtro)
-    if (pref === 'google') return fontesDisp.filter((p) => p.startsWith('com.google.'));
-    if (pref === 'auto') return fontesDisp.filter((p) => !p.startsWith('com.google.')); // relógio
-    return [pref]; // pacote específico
-  }
-
   const $ = (s) => document.querySelector(s);
   const el = (tag, cls, html) => {
     const n = document.createElement(tag);
@@ -107,35 +84,19 @@
       const fim = new Date();
       const ini = new Date(fim.getTime() - diasJanela * 86400000);
 
-      // descobre as fontes disponíveis (apps que gravam no Health Connect)
-      if (Health.temFontes && Health.temFontes()) {
-        try {
-          const iniFontes = new Date(fim.getTime() - 3 * 86400000).toISOString(); // janela curta
-          const fs = await Health.fontes(ORDEM.join(','), iniFontes, fim.toISOString());
-          if (Array.isArray(fs)) {
-            fontesDisp = fs.filter((x) => typeof x === 'string');
-            localStorage.setItem('saudeFontesDisp', JSON.stringify(fontesDisp));
-          }
-        } catch {
-          /* segue sem a lista */
-        }
-      }
-      const origensCsv = origensEfetivas().join(',');
-
-      // Instantâneos + sono vêm do relógio (QWatch): lê de TODAS as fontes,
-      // sem o filtro — o filtro só faz sentido para passos/calorias/distância,
-      // onde há disputa entre o relógio e a estimativa do Google.
+      // instantâneos + sono: todas as fontes (vêm do relógio; leitura mais atual)
       const leituras = await Health.ler(LEITURA.join(','), ini.toISOString(), fim.toISOString(), '');
       const regs = prepararRegistros(Array.isArray(leituras) ? leituras : []);
 
-      const agora = new Date();
+      // cumulativos (passos, calorias, distância): agregação do Health Connect
+      // terminando AGORA — deduplica entre fontes e exclui a projeção futura do
+      // Google (registro datado às 23:59), batendo com o "gasto de energia hoje".
       let regsAg = [];
       if (Health.temAgregacao && Health.temAgregacao()) {
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
         const iniDia = diaLocal(ini);
-        const fimDia = diaLocal(new Date(Date.now() + 86400000)); // amanhã (fim exclusivo)
-        // passos e distância: agregação deduplicada entre fontes
-        const ag = await Health.agregar('passos,distancia', iniDia, fimDia, zone, origensCsv);
+        const fimISO = fim.toISOString(); // termina agora (não no fim do dia)
+        const ag = await Health.agregar(CUMULATIVOS.join(','), iniDia, fimISO, zone, '');
         if (Array.isArray(ag) && !ag.some((x) => x && x.erro)) {
           regsAg = ag
             .filter((x) => x && x.tipo && x.dia && x.valor != null)
@@ -143,24 +104,7 @@
         }
       }
 
-      // Calorias: o Google grava uma projeção do resto do dia (horário futuro).
-      // Somamos só os segmentos já ocorridos (até agora), como o próprio Google exibe.
-      const calRecs = await Health.ler('calorias', ini.toISOString(), agora.toISOString(), origensCsv);
-      if (Array.isArray(calRecs)) {
-        const porDia = {};
-        for (const r of calRecs) {
-          if (!r || r.erro || r.tipo !== 'calorias' || !r.ts || r.valor == null) continue;
-          if (new Date(r.ts) > agora) continue; // ignora projeção futura
-          const d = diaDe(r.ts);
-          porDia[d] = (porDia[d] || 0) + Number(r.valor);
-        }
-        for (const d in porDia) {
-          regsAg.push({ tipo: 'calorias', ts: d + 'T12:00:00', valor: porDia[d], origem: 'healthconnect', id: `calorias|${d}` });
-        }
-      }
-
-      // a fonte escolhida é a verdade: substitui TODO o dado do Health Connect
-      // (mantém só o registrado à mão), então os cards refletem a fonte.
+      // substitui TODO o dado do Health Connect (mantém só o registrado à mão).
       if (regs.length || regsAg.length) {
         await MacroDB.apagarSaudeNaoManual();
         await MacroDB.saveSaudeMuitos(regs);
@@ -236,31 +180,6 @@
       </div>`;
     const b = $('#btn-sync');
     if (b) b.onclick = () => sincronizar(90);
-  }
-
-  // Filtro de fonte no topo da aba (só dentro do app, com suporte a fontes).
-  function renderFonte() {
-    const bar = $('#saude-fonte-bar');
-    if (!bar) return;
-    if (!(window.Health && Health.naApp() && Health.temFontes && Health.temFontes())) {
-      bar.innerHTML = '';
-      return;
-    }
-    const extras = fontesDisp.filter((p) => !p.startsWith('com.google.'));
-    const opts = [
-      `<option value="google">Google Fit</option>`,
-      `<option value="auto">Relógio (QWatch Pro)</option>`,
-      `<option value="todas">Todas as fontes</option>`,
-      ...extras.map((p) => `<option value="${p}">${nomeFonte(p)}</option>`),
-    ].join('');
-    bar.innerHTML = `<label class="saude-fonte">Fonte dos dados <select id="sel-fonte">${opts}</select></label>`;
-    const sf = $('#sel-fonte');
-    sf.value = getFonte();
-    if (!sf.value) sf.value = 'google';
-    sf.onchange = () => {
-      localStorage.setItem(FONTE_KEY, sf.value);
-      sincronizar(90);
-    };
   }
 
   function renderCards(todos) {
@@ -358,7 +277,6 @@
 
   async function render() {
     const todos = await MacroDB.getSaude();
-    renderFonte();
     renderPainel();
     renderCards(todos);
     renderHistorico(todos);
