@@ -17,7 +17,9 @@
   const pad = (n) => String(n).padStart(2, '0');
   const $ = (id) => document.getElementById(id);
 
-  const getCmd = () => localStorage.getItem('relogioVibraCmd') || '';
+  const VIBRA_PADRAO = 0x10; // chave de vibração confirmada no QWatch Pro (h59)
+  const frameVibra = () => (window.BLE && BLE.frame16 ? BLE.frame16(VIBRA_PADRAO, [], false) : '');
+  const getCmd = () => localStorage.getItem('relogioVibraCmd') || frameVibra();
   const setCmd = (hex) => localStorage.setItem('relogioVibraCmd', hex);
   const getAlarmes = () => { try { return JSON.parse(localStorage.getItem('relogioAlarmes') || '[]'); } catch { return []; } };
   const setAlarmes = (a) => localStorage.setItem('relogioAlarmes', JSON.stringify(a));
@@ -63,11 +65,25 @@
     try { BLE.send(hex); logRel('>', hex); } catch {}
   }
 
-  async function vibrar() {
+  // ---- vibração repetida (alarme / achar) até parar ----
+  let vibraTimer = null;
+  let ultimoVibEnvio = 0;
+  const cmdKey = () => { const c = getCmd(); return c && c.length >= 2 ? (parseInt(c.slice(0, 2), 16) & 0x7f) : VIBRA_PADRAO; };
+  function pararVibracao() {
+    if (vibraTimer) { clearInterval(vibraTimer); vibraTimer = null; }
+    const w = $('rel-parar-wrap'); if (w) w.hidden = true;
+  }
+  async function vibrarRepetir(rotulo) {
     const cmd = getCmd();
     if (!cmd) return false;
-    try { await BLE.ensureConnected(); BLE.send(cmd); logRel('>', cmd); return true; }
-    catch { return false; }
+    try { await BLE.ensureConnected(); } catch { return false; }
+    pararVibracao();
+    const bater = () => { ultimoVibEnvio = Date.now(); try { BLE.send(cmd); logRel('>', cmd + ' ·vibra'); } catch {} };
+    bater();
+    vibraTimer = setInterval(bater, 5000); // repete a cada 5s até parar
+    const w = $('rel-parar-wrap'); if (w) w.hidden = false;
+    const t = $('rel-parar-txt'); if (t) t.textContent = rotulo || 'vibrando…';
+    return true;
   }
 
   // ---- descoberta automática do comando de vibração ----
@@ -97,7 +113,10 @@
   }
   function atualizarCmdInfo() {
     const e = $('rel-cmd-info');
-    if (e) e.textContent = getCmd() ? 'Comando de vibração configurado ✓' : 'Comando de vibração ainda não descoberto.';
+    if (!e) return;
+    const c = getCmd();
+    const k = c && c.length >= 2 ? '0x' + (parseInt(c.slice(0, 2), 16) & 0x7f).toString(16) : '—';
+    e.textContent = `Comando de vibração: ${k} ✓`;
   }
 
   function render() {
@@ -122,10 +141,14 @@
         <button class="btn" id="rel-achar">🔔 Achar relógio (vibrar)</button>
         <span id="rel-achar-msg" class="sub"></span>
       </div>
+      <div class="settings-row" id="rel-parar-wrap" hidden style="margin-top:8px">
+        <button class="btn" id="rel-parar" style="background:#c0392b;color:#fff;border-color:#c0392b">⏹ Parar vibração</button>
+        <span id="rel-parar-txt" class="sub">vibrando…</span>
+      </div>
       <p class="sub" style="margin-top:4px"><span id="rel-cmd-info"></span>
         <button class="btn-link" id="rel-redescobrir">redescobrir</button></p>
       <div id="rel-desc">
-        <p class="sub">Deixe testar sozinho. Quando o relógio <b>vibrar</b>, toque <b>“É este”</b>. Depois aperte o botão do relógio p/ parar.</p>
+        <p class="sub">Já vem configurado (0x10). Se em outro relógio não vibrar, toque <b>redescobrir</b>: ele testa sozinho e você confirma em <b>“É este”</b>.</p>
         <div class="settings-row">
           <button class="btn" id="rel-desc-start">Descobrir automático</button>
           <button class="btn btn-primary" id="rel-eeste">É este</button>
@@ -171,9 +194,10 @@
     $('rel-achar').onclick = async () => {
       const m = $('rel-achar-msg');
       if (m) m.textContent = 'vibrando…';
-      const ok = await vibrar();
-      if (m) m.textContent = ok ? 'enviado (aperte o botão do relógio p/ parar)' : (getCmd() ? 'conecte o relógio' : 'descubra o comando primeiro');
+      const ok = await vibrarRepetir('Achar relógio');
+      if (m) m.textContent = ok ? 'vibrando a cada 5s — toque “Parar” ou o botão do relógio' : 'conecte o relógio primeiro';
     };
+    $('rel-parar').onclick = () => { pararVibracao(); const m = $('rel-achar-msg'); if (m) m.textContent = 'parado'; };
     $('rel-redescobrir').onclick = () => descobrirAuto();
     $('rel-desc-start').onclick = () => descobrirAuto();
     $('rel-eeste').onclick = () => {
@@ -281,7 +305,14 @@
       else if (t === 'disconnected') { status('desconectado'); mostrarConsole(false); }
       else status(t);
     });
-    BLE.onData((hex) => logRel('<', hex));
+    BLE.onData((hex) => {
+      logRel('<', hex);
+      // botão físico do relógio costuma devolver um frame com a mesma chave → para a vibração
+      if (vibraTimer && hex.length === 32 && (Date.now() - ultimoVibEnvio) > 2000) {
+        const k = parseInt(hex.slice(0, 2), 16) & 0x7f;
+        if (k === cmdKey()) pararVibracao();
+      }
+    });
   }
 
   // agendador (app aberto)
@@ -298,7 +329,7 @@
       if (a.dias && a.dias.length && !a.dias.includes(dia)) continue;
       if (ultimoMin[a.id] === minKey) continue;
       ultimoMin[a.id] = minKey;
-      vibrar();
+      vibrarRepetir('Alarme ' + a.hora);
     }
   }
 
