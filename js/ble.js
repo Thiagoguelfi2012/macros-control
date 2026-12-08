@@ -340,8 +340,7 @@
   }
 
   function montar() {
-    montarMedir();
-    montarPainel();
+    montarMedir(); // só o botão "Medir agora" na Saúde; o console vai nos Ajustes
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar);
