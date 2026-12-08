@@ -138,6 +138,7 @@ export const MARCAS = [
   { n: 'Linguiça calabresa Seara', kcal: 320, p: 17, c: 2, g: 27, m: [['unidade (80 g)', 80], ['fatia (10 g)', 10]] },
   { n: 'Bacon defumado Sadia (fatiado)', kcal: 380, p: 15, c: 1, g: 35, m: [['fatia (12 g)', 12]] },
   { n: 'Peito de frango defumado Sadia (fatiado)', kcal: 100, p: 17, c: 2.5, g: 2.5, m: [['fatia (15 g)', 15]] },
+  { n: 'Mignoneto Sadia filé mignon suíno (fatiado)', kcal: 92, p: 16, c: 2, g: 2.2, m: [['fatia (~13 g)', 13], ['porção 3 fatias (40 g)', 40], ['embalagem (180 g)', 180]] },
 
   // ---- Congelados e pratos prontos ----
   { n: 'Nuggets de frango Sadia tradicional', kcal: 250, p: 13, c: 17, g: 14, m: [['unidade (17 g)', 17], ['porção 5 un (85 g)', 85]] },
