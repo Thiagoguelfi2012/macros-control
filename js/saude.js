@@ -312,6 +312,24 @@
     }
   }
 
+  // Média móvel só para o DESENHO da linha (suaviza picos/vales). Mantém o mesmo
+  // número de pontos; os valores reais ficam em rawVals (tooltip) e nas stats.
+  function suavizar(arr, janela = 7) {
+    const k = Math.floor(janela / 2);
+    const out = new Array(arr.length);
+    for (let i = 0; i < arr.length; i++) {
+      let s = 0;
+      let n = 0;
+      for (let j = Math.max(0, i - k); j <= Math.min(arr.length - 1, i + k); j++) {
+        if (arr[j] == null || !isFinite(arr[j])) continue;
+        s += arr[j];
+        n++;
+      }
+      out[i] = n ? s / n : arr[i];
+    }
+    return out;
+  }
+
   async function renderDetalhe() {
     const tipo = tipoDet;
     if (!tipo) return;
@@ -347,9 +365,11 @@
     const tooltip = {
       enabled: true,
       callbacks: {
+        // mostra o valor REAL do ponto (não o suavizado)
         label: (item) => {
           const nome = item.dataset.label ? item.dataset.label + ': ' : '';
-          return `${nome}${item.formattedValue} ${t.un}`.trim();
+          const raw = item.dataset.rawVals ? item.dataset.rawVals[item.dataIndex] : item.parsed.y;
+          return `${nome}${fmtNum(raw, dec)} ${t.un}`.trim();
         },
       },
     };
@@ -390,13 +410,15 @@
       if (t.modo === 'par') {
         const sys = pts.map((r) => Number(r.valor));
         const dia = pts.map((r) => (r.valor2 != null ? Number(r.valor2) : null));
+        const sysS = sys.length > 15 ? suavizar(sys) : sys;
+        const diaS = dia.length > 15 ? suavizar(dia) : dia;
         cfg = {
           type: 'line',
           data: {
             labels,
             datasets: [
-              { label: 'Sistólica', data: sys, borderColor: accent, backgroundColor: accent, tension: 0.3, pointRadius: ponto, pointHitRadius: 10 },
-              { label: 'Diastólica', data: dia, borderColor: '#e06666', backgroundColor: '#e06666', tension: 0.3, pointRadius: ponto, pointHitRadius: 10 },
+              { label: 'Sistólica', data: sysS, rawVals: sys, borderColor: accent, backgroundColor: accent, tension: 0.4, pointRadius: ponto, pointHitRadius: 10 },
+              { label: 'Diastólica', data: diaS, rawVals: dia, borderColor: '#e06666', backgroundColor: '#e06666', tension: 0.4, pointRadius: ponto, pointHitRadius: 10 },
             ],
           },
           options: { responsive: true, maintainAspectRatio: false, interaction, plugins: { legend: { labels: { color: muted } }, tooltip }, scales: { x: comumX, y: comumY } },
@@ -406,9 +428,10 @@
         statsEl.innerHTML = `última <b>${fmtNum(ult.valor, 0)}/${fmtNum(ult.valor2, 0)}</b> · média sist. <b>${avgS}</b> ${t.un}`;
       } else {
         const vals = pts.map((r) => Number(r.valor) * f);
+        const suave = vals.length > 15 ? suavizar(vals) : vals;
         cfg = {
           type: 'line',
-          data: { labels, datasets: [{ data: vals, borderColor: accent, backgroundColor: accent, tension: 0.3, pointRadius: ponto, pointHitRadius: 10 }] },
+          data: { labels, datasets: [{ data: suave, rawVals: vals, borderColor: accent, backgroundColor: accent, tension: 0.4, pointRadius: ponto, pointHitRadius: 10 }] },
           options: { responsive: true, maintainAspectRatio: false, interaction, plugins: { legend: { display: false }, tooltip }, scales: { x: comumX, y: comumY } },
         };
         const min = Math.min(...vals);
