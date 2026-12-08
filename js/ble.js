@@ -123,6 +123,49 @@
   }
   BLE.medir = medir;
 
+  // ---- varredura de comandos (reconhecimento) ----
+  let varrendo = false;
+  function ehDado(hex) {
+    // tem dado útil se algum byte 2..14 (além do key e do echo byte1) for != 0
+    return /[1-9a-f]/.test(hex.slice(4, 30));
+  }
+  async function varrer(de, ate, modo, onFrame, onFim) {
+    if (varrendo) return;
+    varrendo = true;
+    const respostas = {}; // key -> Set(hex)
+    const cb = (hex) => {
+      const k = parseInt(hex.slice(0, 2), 16) & 0x7f;
+      (respostas[k] = respostas[k] || new Set()).add(hex);
+      if (onFrame) onFrame(hex);
+    };
+    subsData.push(cb);
+    try {
+      await BLE.ensureConnected();
+    } catch (e) {
+      /* tenta mesmo assim se já estava conectado */
+    }
+    for (let k = de; k <= ate && varrendo; k++) {
+      const h = frame16(k, modo === 1 ? [1] : [], false);
+      BLE.send(h);
+      await sleep(350);
+    }
+    await sleep(1500);
+    BLE.off(subsData, cb);
+    varrendo = false;
+    // monta resumo
+    let txt = `RESUMO (de 0x${de.toString(16)} a 0x${ate.toString(16)}, modo ${modo === 1 ? 'iniciar' : 'consulta'}):\n`;
+    const keys = Object.keys(respostas).map(Number).sort((a, b) => a - b);
+    if (!keys.length) txt += '(sem respostas)';
+    for (const k of keys) {
+      const hs = [...respostas[k]];
+      const temDado = hs.some(ehDado);
+      txt += `${temDado ? '★ ' : '  '}0x${k.toString(16).padStart(2, '0')}: ${hs.join('  ')}\n`;
+    }
+    if (onFim) onFim(txt);
+  }
+  BLE.varrer = varrer;
+  BLE.pararVarredura = () => { varrendo = false; };
+
   // ---- botão "Medir agora" ----
   function montarMedir() {
     const box = document.getElementById('ble-medir');
@@ -197,6 +240,18 @@
           <div id="ble-devs" class="ble-devs"></div>
           <label class="ble-chk"><input type="checkbox" id="ble-status-bit"> bit status (0x80)</label>
           <div id="ble-cmds" class="ble-cmds"></div>
+          <div class="ble-row ble-sweep">
+            <span class="sub">Varredura</span>
+            de <input id="ble-de" value="01" size="2" />
+            até <input id="ble-ate" value="7f" size="2" />
+            <select id="ble-modo">
+              <option value="0">consulta (payload 0 — seguro)</option>
+              <option value="1">iniciar (payload 1 — cuidado)</option>
+            </select>
+            <button id="ble-varrer">Varrer</button>
+            <button id="ble-parar" disabled>Parar</button>
+          </div>
+          <pre id="ble-resumo" class="ble-log"></pre>
           <div class="ble-row">
             <input id="ble-hex" placeholder="hex cru (ex.: 6901...)" />
             <button id="ble-send">Enviar</button>
@@ -231,6 +286,30 @@
     };
     document.getElementById('ble-clear').onclick = () => { linhas.length = 0; if (logEl) logEl.textContent = ''; };
     document.getElementById('ble-disc').onclick = () => BLE.disconnect();
+
+    const resumoEl = document.getElementById('ble-resumo');
+    const btnVarrer = document.getElementById('ble-varrer');
+    const btnParar = document.getElementById('ble-parar');
+    btnVarrer.onclick = async () => {
+      const de = parseInt(document.getElementById('ble-de').value || '01', 16) & 0x7f;
+      const ate = parseInt(document.getElementById('ble-ate').value || '7f', 16) & 0x7f;
+      const modo = parseInt(document.getElementById('ble-modo').value, 10);
+      if (modo === 1 && !confirm('Modo "iniciar" pode disparar ações no relógio. Continuar?')) return;
+      btnVarrer.disabled = true;
+      btnParar.disabled = false;
+      if (resumoEl) resumoEl.textContent = 'varrendo…';
+      log('*', `varredura 0x${de.toString(16)}..0x${ate.toString(16)} modo=${modo}`);
+      await BLE.varrer(
+        de,
+        ate,
+        modo,
+        (hex) => log('<', hex),
+        (txt) => { if (resumoEl) resumoEl.textContent = txt; },
+      );
+      btnVarrer.disabled = false;
+      btnParar.disabled = true;
+    };
+    btnParar.onclick = () => { BLE.pararVarredura(); btnParar.disabled = true; };
 
     BLE.onScan((lista) => {
       if (!devsEl) return;
