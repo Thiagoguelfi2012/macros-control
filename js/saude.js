@@ -515,6 +515,7 @@
 
   function init() {
     if (typeof MacroDB === 'undefined') return;
+    window.__saudeRender = render;
     montarFormManual();
     montarDetalhe();
     render();

@@ -1,14 +1,20 @@
 /*
- * Painel BLE (experimental) — fala direto com o relógio pelo cano nativo
- * (window.AndroidBle). O nativo só conecta e passa bytes; aqui a gente monta
- * os comandos (frame de 16 bytes / 0xBC) e lê as respostas.
+ * BLE — fala direto com o relógio QWatch Pro pelo cano nativo (window.AndroidBle).
  *
- * Objetivo desta fase: confirmar que o relógio responde no serviço certo
- * (NUS 6e40fff0) e descobrir quais comandos trazem FC/passos/sono.
+ * Expõe window.BLE (scan/connect/send + pub-sub de eventos/dados) e monta:
+ *  - "Medir agora": dispara uma medição (0x69), lê a FC ao vivo e salva no banco.
+ *  - Painel de depuração (experimental) para explorar o protocolo.
+ *
+ * Protocolo confirmado na engenharia reversa + testes:
+ *  - Frame de controle de 16 bytes: [key|status][14 payload][checksum = soma&0xFF].
+ *  - 0x69 com payload[0]=1 inicia a medição; o relógio transmite ~30s.
+ *    No retorno, byte3 = frequência cardíaca (bpm). payload[0]=0 encerra.
  */
 (function () {
   const AB = () => (typeof window !== 'undefined' ? window.AndroidBle : null);
-  function temBle() {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function suportado() {
     try {
       return !!(AB() && typeof AB().suportado === 'function' && AB().suportado());
     } catch {
@@ -18,7 +24,6 @@
 
   const bytesToHex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 
-  // frame de CONTROLE (16 bytes): [key|status][14 payload][checksum = soma&0xFF]
   function frame16(key, payload, status) {
     const b = new Uint8Array(16);
     b[0] = (key & 0x7f) | (status ? 0x80 : 0);
@@ -30,18 +35,136 @@
     return bytesToHex(b);
   }
 
-  // comandos candidatos (chaves da engenharia reversa)
+  // ---- pub/sub + estado de conexão ----
+  const subsData = [];
+  const subsEvent = [];
+  const subsScan = [];
+  let conectado = false;
+
+  window.__bleData = (hex) => subsData.forEach((f) => { try { f(hex); } catch {} });
+  window.__bleScan = (json) => {
+    let l = [];
+    try { l = JSON.parse(json); } catch { l = []; }
+    subsScan.forEach((f) => { try { f(l); } catch {} });
+  };
+  window.__bleEvent = (t) => {
+    if (t === 'ready') conectado = true;
+    else if (t === 'disconnected' || t === 'no_service' || t === 'no_notify' || t.indexOf('erro') === 0) conectado = false;
+    subsEvent.forEach((f) => { try { f(t); } catch {} });
+  };
+
+  const BLE = {
+    suportado,
+    frame16,
+    scan() { try { AB().scan(); } catch {} },
+    connect(addr) {
+      try { localStorage.setItem('bleWatchAddr', addr); } catch {}
+      try { AB().connect(addr); } catch {}
+    },
+    disconnect() { try { AB().disconnect(); } catch {} },
+    send(hex) { try { AB().send(hex); } catch {} },
+    onData(f) { subsData.push(f); },
+    onEvent(f) { subsEvent.push(f); },
+    onScan(f) { subsScan.push(f); },
+    off(arr, f) { const i = arr.indexOf(f); if (i >= 0) arr.splice(i, 1); },
+    conectado: () => conectado,
+    addr: () => { try { return localStorage.getItem('bleWatchAddr') || ''; } catch { return ''; } },
+    ensureConnected() {
+      return new Promise((res, rej) => {
+        if (conectado) { res(); return; }
+        const a = BLE.addr();
+        if (!a) { rej(new Error('sem relógio pareado')); return; }
+        const to = setTimeout(() => { BLE.off(subsEvent, cb); rej(new Error('tempo de conexão')); }, 15000);
+        const cb = (t) => {
+          if (t === 'ready') { clearTimeout(to); BLE.off(subsEvent, cb); res(); }
+          else if (t === 'disconnected' || t === 'no_service' || t === 'no_notify' || t.indexOf('erro') === 0) {
+            clearTimeout(to); BLE.off(subsEvent, cb); rej(new Error(t));
+          }
+        };
+        subsEvent.push(cb);
+        try { AB().connect(a); } catch (e) { clearTimeout(to); BLE.off(subsEvent, cb); rej(e); }
+      });
+    },
+  };
+  window.BLE = BLE;
+
+  // ---- medição (FC ao vivo via 0x69) ----
+  // Coleta ~30s; byte3 = FC. Encerra com payload[0]=0. onProg(hr) a cada leitura.
+  async function medir(onProg) {
+    await BLE.ensureConnected();
+    let hr = 0;
+    let spo2 = 0;
+    const cb = (hex) => {
+      if (hex.length !== 32 || hex.slice(0, 2) !== '69') return;
+      const b3 = parseInt(hex.slice(6, 8), 16);
+      const b4 = parseInt(hex.slice(8, 10), 16);
+      const b5 = parseInt(hex.slice(10, 12), 16);
+      if (b3 > 0) { hr = b3; if (onProg) onProg(hr); }
+      const s = b4 >= 85 && b4 <= 100 ? b4 : b5 >= 85 && b5 <= 100 ? b5 : 0;
+      if (s) spo2 = s;
+    };
+    subsData.push(cb);
+    BLE.send(frame16(0x69, [1]));
+    // espera até ~30s, mas encerra antes se a FC já estabilizou
+    let estavel = 0;
+    let ultimo = 0;
+    for (let i = 0; i < 32; i++) {
+      await sleep(1000);
+      if (hr > 0) {
+        if (Math.abs(hr - ultimo) <= 1) estavel++;
+        else estavel = 0;
+        ultimo = hr;
+        if (estavel >= 5 && i >= 12) break; // ~5s estável depois de começar a ler
+      }
+    }
+    BLE.send(frame16(0x69, [0]));
+    BLE.off(subsData, cb);
+    return { hr, spo2 };
+  }
+  BLE.medir = medir;
+
+  // ---- botão "Medir agora" ----
+  function montarMedir() {
+    const box = document.getElementById('ble-medir');
+    if (!box) return;
+    if (!suportado()) { box.innerHTML = ''; return; }
+    box.innerHTML = `<button id="ble-medir-btn" class="btn">❤️ Medir agora (relógio)</button> <span id="ble-medir-msg" class="sub"></span>`;
+    const btn = document.getElementById('ble-medir-btn');
+    const msg = document.getElementById('ble-medir-msg');
+    btn.onclick = async () => {
+      btn.disabled = true;
+      const addr = BLE.addr();
+      try {
+        msg.textContent = addr ? (BLE.conectado() ? 'medindo…' : 'conectando…') : 'pareie o relógio na seção BLE abaixo';
+        if (!addr) { btn.disabled = false; return; }
+        const r = await medir((hr) => { msg.textContent = `medindo… ${hr} bpm`; });
+        if (r.hr > 0 && typeof MacroDB !== 'undefined') {
+          const ts = new Date().toISOString();
+          await MacroDB.saveSaude({ tipo: 'batimentos', valor: r.hr, origem: 'relogio', ts });
+          if (r.spo2 > 0) await MacroDB.saveSaude({ tipo: 'spo2', valor: r.spo2, origem: 'relogio', ts });
+          msg.textContent = `FC ${r.hr} bpm${r.spo2 ? ' · SpO₂ ' + r.spo2 + '%' : ''} salva`;
+          if (window.__saudeRender) window.__saudeRender();
+        } else {
+          msg.textContent = 'não consegui ler (segure o braço parado e tente de novo)';
+        }
+      } catch (e) {
+        msg.textContent = 'erro: ' + (e && e.message ? e.message : e);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+
+  // ---- painel de depuração (experimental) ----
   const CMDS = [
     ['Init/caps (0x01)', 0x01],
     ['Bateria (0x03)', 0x03],
-    ['Hora/formato (0x0A)', 0x0a],
+    ['Hora (0x0A)', 0x0a],
     ['FC config (0x16)', 0x16],
-    ['SpO₂ medir (0x69)', 0x69],
-    ['SpO₂ auto (0x6A)', 0x6a],
+    ['Medir FC/SpO₂ (0x69)', 0x69],
     ['Sono det. (0x44)', 0x44],
     ['PA hist. (0x14)', 0x14],
   ];
-
   let logEl, statusEl, devsEl, statusBit;
   const linhas = [];
 
@@ -52,78 +175,17 @@
       const b0 = parseInt(hex.slice(0, 2), 16);
       extra = ` key=0x${(b0 & 0x7f).toString(16)}${b0 & 0x80 ? ' [status]' : ''}`;
     } else if (dir === '<' && hex.slice(0, 2) === 'bc') {
-      const cmd = parseInt(hex.slice(2, 4), 16);
-      extra = ` BC cmd=0x${cmd.toString(16)}`;
+      extra = ` BC cmd=0x${parseInt(hex.slice(2, 4), 16).toString(16)}`;
     }
     linhas.push(`${hora} ${dir} ${hex}${extra}`);
     if (linhas.length > 200) linhas.shift();
-    if (logEl) {
-      logEl.textContent = linhas.join('\n');
-      logEl.scrollTop = logEl.scrollHeight;
-    }
+    if (logEl) { logEl.textContent = linhas.join('\n'); logEl.scrollTop = logEl.scrollHeight; }
   }
 
-  function setStatus(s) {
-    if (statusEl) statusEl.textContent = s;
-  }
-
-  // callbacks chamados pelo nativo
-  window.__bleScan = function (json) {
-    let lista = [];
-    try {
-      lista = JSON.parse(json);
-    } catch {
-      lista = [];
-    }
-    if (!devsEl) return;
-    if (!lista.length) {
-      devsEl.innerHTML = '<span class="sub">Nenhum dispositivo encontrado.</span>';
-      return;
-    }
-    devsEl.innerHTML = '';
-    lista
-      .sort((a, b) => (b.name ? 1 : 0) - (a.name ? 1 : 0))
-      .forEach((d) => {
-        const btn = document.createElement('button');
-        btn.className = 'ble-dev';
-        btn.textContent = `${d.name || '(sem nome)'} · ${d.address}`;
-        btn.onclick = () => {
-          setStatus('conectando…');
-          try {
-            AB().connect(d.address);
-          } catch (e) {
-            setStatus('erro: ' + e);
-          }
-        };
-        devsEl.appendChild(btn);
-      });
-  };
-
-  window.__bleEvent = function (tipo) {
-    setStatus(tipo);
-    log('*', tipo);
-  };
-
-  window.__bleData = function (hex) {
-    log('<', hex);
-  };
-
-  function enviar(hex) {
-    try {
-      AB().send(hex);
-      log('>', hex);
-    } catch (e) {
-      log('*', 'erro envio: ' + e);
-    }
-  }
-
-  function montar() {
+  function montarPainel() {
     const box = document.getElementById('ble-painel');
     if (!box) return;
-    if (!temBle()) {
-      box.innerHTML = '';
-      return;
-    }
+    if (!suportado()) { box.innerHTML = ''; return; }
     box.innerHTML = `
       <details class="ble-box">
         <summary>Relógio (BLE) — experimental</summary>
@@ -136,7 +198,7 @@
           <label class="ble-chk"><input type="checkbox" id="ble-status-bit"> bit status (0x80)</label>
           <div id="ble-cmds" class="ble-cmds"></div>
           <div class="ble-row">
-            <input id="ble-hex" placeholder="hex cru (ex.: bc01...)" />
+            <input id="ble-hex" placeholder="hex cru (ex.: 6901...)" />
             <button id="ble-send">Enviar</button>
             <button id="ble-clear">Limpar</button>
             <button id="ble-disc">Desconectar</button>
@@ -151,37 +213,44 @@
     statusBit = document.getElementById('ble-status-bit');
 
     document.getElementById('ble-scan').onclick = () => {
-      setStatus('procurando…');
+      if (statusEl) statusEl.textContent = 'procurando…';
       if (devsEl) devsEl.innerHTML = '<span class="sub">escaneando 8s…</span>';
-      try {
-        AB().scan();
-      } catch (e) {
-        setStatus('erro: ' + e);
-      }
+      BLE.scan();
     };
-
     const cmdsEl = document.getElementById('ble-cmds');
     CMDS.forEach(([rotulo, key]) => {
       const b = document.createElement('button');
       b.className = 'ble-cmd';
       b.textContent = rotulo;
-      b.onclick = () => enviar(frame16(key, [], statusBit && statusBit.checked));
+      b.onclick = () => { const h = frame16(key, key === 0x69 ? [1] : [], statusBit && statusBit.checked); BLE.send(h); log('>', h); };
       cmdsEl.appendChild(b);
     });
-
     document.getElementById('ble-send').onclick = () => {
-      const h = (document.getElementById('ble-hex').value || '').replace(/[^0-9a-fA-F]/g, '');
-      if (h.length >= 2) enviar(h.toLowerCase());
+      const h = (document.getElementById('ble-hex').value || '').replace(/[^0-9a-fA-F]/g, '').toLowerCase();
+      if (h.length >= 2) { BLE.send(h); log('>', h); }
     };
-    document.getElementById('ble-clear').onclick = () => {
-      linhas.length = 0;
-      if (logEl) logEl.textContent = '';
-    };
-    document.getElementById('ble-disc').onclick = () => {
-      try {
-        AB().disconnect();
-      } catch {}
-    };
+    document.getElementById('ble-clear').onclick = () => { linhas.length = 0; if (logEl) logEl.textContent = ''; };
+    document.getElementById('ble-disc').onclick = () => BLE.disconnect();
+
+    BLE.onScan((lista) => {
+      if (!devsEl) return;
+      if (!lista.length) { devsEl.innerHTML = '<span class="sub">Nenhum dispositivo encontrado.</span>'; return; }
+      devsEl.innerHTML = '';
+      lista.sort((a, b) => (b.name ? 1 : 0) - (a.name ? 1 : 0)).forEach((d) => {
+        const btn = document.createElement('button');
+        btn.className = 'ble-dev';
+        btn.textContent = `${d.name || '(sem nome)'} · ${d.address}`;
+        btn.onclick = () => { if (statusEl) statusEl.textContent = 'conectando…'; BLE.connect(d.address); };
+        devsEl.appendChild(btn);
+      });
+    });
+    BLE.onEvent((t) => { if (statusEl) statusEl.textContent = t; log('*', t); });
+    BLE.onData((hex) => log('<', hex));
+  }
+
+  function montar() {
+    montarMedir();
+    montarPainel();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar);

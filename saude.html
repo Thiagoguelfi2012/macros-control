@@ -29,6 +29,9 @@
     #saude-grafico-wrap { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 18px; }
     #saude-grafico { max-height: 200px; }
     .saude-sec-tit { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 18px 0 8px; }
+    .ble-medir { margin: 4px 0 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ble-medir:empty { display: none; }
+    .ble-medir .sub { font-size: 13px; }
     .ble-box { margin: 20px 0 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
     .ble-box summary { padding: 12px 14px; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--muted); }
     .ble-inner { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -75,6 +78,7 @@
 
   <main>
     <div class="saude-painel" id="saude-painel"></div>
+    <div id="ble-medir" class="ble-medir"></div>
 
     <div class="saude-cards" id="saude-cards">
       <p class="loading">Carregando…</p>
@@ -150,8 +154,8 @@
   <script src="js/sync.js?v=bc4146c6"></script>
   <script src="js/login-gate.js?v=85c88240"></script>
   <script src="js/bridge.js?v=5825532d"></script>
-  <script src="js/saude.js?v=320bb84b"></script>
-  <script src="js/ble.js?v=f383f9e9"></script>
+  <script src="js/saude.js?v=659d0bb6"></script>
+  <script src="js/ble.js?v=a1168f99"></script>
   <script src="js/agua-aviso.js?v=e9d2f26a"></script>
   <script src="js/refresh.js?v=5d27466c"></script>
 </body>
