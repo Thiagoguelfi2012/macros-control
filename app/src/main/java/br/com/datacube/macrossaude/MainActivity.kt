@@ -3,9 +3,13 @@ package br.com.datacube.macrossaude
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -83,19 +87,18 @@ class MainActivity : AppCompatActivity() {
             pendingPermReq = ""
         }
 
-    // ---- BLE (ler o relógio direto; experimental) ----
-    private var ble: BleManager? = null
+    // ---- BLE: a conexão vive no WatchBle (singleton), mantida pelo serviço em
+    // primeiro plano. A Activity só encaminha os eventos para o WebView. ----
     private var pedirScanDepois = false
     private val blePermLauncher: ActivityResultLauncher<Array<String>> =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
             val ok = res.values.all { it }
-            if (ok && pedirScanDepois) {
-                pedirScanDepois = false
-                bleMgr().scan()
-            } else if (!ok) {
-                jsBle("window.__bleEvent && window.__bleEvent('erro:permissao')")
-            }
+            if (ok && pedirScanDepois) { pedirScanDepois = false; WatchBle.scan() }
+            else if (!ok) jsBle("window.__bleEvent && window.__bleEvent('erro:permissao')")
         }
+
+    private val notifLauncher: ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private fun blePerms(): Array<String> =
         if (Build.VERSION.SDK_INT >= 31)
@@ -103,15 +106,10 @@ class MainActivity : AppCompatActivity() {
         else
             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
 
-    private fun bleMgr(): BleManager {
-        if (ble == null) {
-            ble = BleManager(this, object : BleManager.Ouvinte {
-                override fun onScan(json: String) { jsBle("window.__bleScan && window.__bleScan(${jsStr(json)})") }
-                override fun onEvent(tipo: String) { jsBle("window.__bleEvent && window.__bleEvent(${jsStr(tipo)})") }
-                override fun onData(hex: String) { jsBle("window.__bleData && window.__bleData(${jsStr(hex)})") }
-            })
-        }
-        return ble!!
+    private val bleForwarder = object : BleManager.Ouvinte {
+        override fun onScan(json: String) { jsBle("window.__bleScan && window.__bleScan(${jsStr(json)})") }
+        override fun onEvent(tipo: String) { jsBle("window.__bleEvent && window.__bleEvent(${jsStr(tipo)})") }
+        override fun onData(hex: String) { jsBle("window.__bleData && window.__bleData(${jsStr(hex)})") }
     }
 
     private fun jsBle(code: String) { runOnUiThread { webView.evaluateJavascript(code, null) } }
@@ -140,18 +138,110 @@ class MainActivity : AppCompatActivity() {
                 pedirScanDepois = true
                 runOnUiThread { blePermLauncher.launch(blePerms()) }
             } else {
-                bleMgr().scan()
+                WatchBle.scan()
             }
         }
 
         @JavascriptInterface
-        fun connect(address: String) { bleMgr().connect(address) }
+        fun connect(address: String) {
+            Store.setEndereco(this@MainActivity, address)
+            WatchBle.connect(address)
+        }
 
         @JavascriptInterface
-        fun send(hex: String): Boolean = bleMgr().send(hexToBytes(hex))
+        fun send(hex: String): Boolean = WatchBle.send(hexToBytes(hex))
 
         @JavascriptInterface
-        fun disconnect() { bleMgr().disconnect() }
+        fun disconnect() { WatchBle.disconnect() }
+    }
+
+    // Ponte do serviço em segundo plano (window.AndroidWatch).
+    inner class WatchBridge {
+        @JavascriptInterface fun disponivel(): Boolean = true
+        @JavascriptInterface fun ligado(): Boolean = Store.ligado(this@MainActivity)
+
+        @JavascriptInterface
+        fun iniciar(address: String, vibraHex: String) {
+            if (address.isNotEmpty()) Store.setEndereco(this@MainActivity, address)
+            if (vibraHex.isNotEmpty()) Store.setVibra(this@MainActivity, vibraHex)
+            Store.setLigado(this@MainActivity, true)
+            if (Build.VERSION.SDK_INT >= 33) runOnUiThread { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            WatchSyncService.iniciar(this@MainActivity)
+            agendarWorker()
+        }
+
+        @JavascriptInterface
+        fun parar() {
+            Store.setLigado(this@MainActivity, false)
+            WatchSyncService.parar(this@MainActivity)
+            cancelarWorker()
+        }
+
+        @JavascriptInterface
+        fun medirAgora() {
+            val i = Intent(this@MainActivity, WatchSyncService::class.java).setAction(WatchSyncService.ACTION_MEDIR)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        }
+
+        @JavascriptInterface fun pendentes(): String = Store.getBuffer(this@MainActivity).toString()
+        @JavascriptInterface fun limparBuffer() { Store.limparBuffer(this@MainActivity) }
+        @JavascriptInterface fun getAlarmes(): String = Store.getAlarmes(this@MainActivity).toString()
+
+        @JavascriptInterface
+        fun setAlarmes(json: String) {
+            Store.setAlarmes(this@MainActivity, json)
+            Alarmes.reagendar(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun setVibra(hex: String) { if (hex.isNotEmpty()) Store.setVibra(this@MainActivity, hex) }
+
+        @JavascriptInterface
+        fun ignorandoBateria(): Boolean {
+            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            return if (Build.VERSION.SDK_INT >= 23) pm.isIgnoringBatteryOptimizations(packageName) else true
+        }
+
+        @JavascriptInterface
+        fun pedirBateria() {
+            if (Build.VERSION.SDK_INT < 23) return
+            try {
+                val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(i)
+            } catch (_: Exception) {
+                try {
+                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun abrirAutostart() {
+            val tentativas = listOf(
+                Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+                Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartDetailManageActivity")
+            )
+            for (i in tentativas) {
+                try { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); return } catch (_: Exception) {}
+            }
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun agendarWorker() {
+        val req = androidx.work.PeriodicWorkRequestBuilder<SyncWorker>(15, java.util.concurrent.TimeUnit.MINUTES).build()
+        androidx.work.WorkManager.getInstance(this)
+            .enqueueUniquePeriodicWork("watch_sync", androidx.work.ExistingPeriodicWorkPolicy.UPDATE, req)
+    }
+
+    private fun cancelarWorker() {
+        androidx.work.WorkManager.getInstance(this).cancelUniqueWork("watch_sync")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -174,6 +264,9 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
 
+        WatchBle.init(this)
+        WatchBle.addOuvinte(bleForwarder)
+
         webView = WebView(this)
         setContentView(webView)
         webView.settings.javaScriptEnabled = true
@@ -182,7 +275,16 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = WebViewClient()
         webView.addJavascriptInterface(Bridge(), "AndroidHealth")
         webView.addJavascriptInterface(BleBridge(), "AndroidBle")
+        webView.addJavascriptInterface(WatchBridge(), "AndroidWatch")
         webView.loadUrl(appUrl)
+
+        // se o serviço estava ligado, garante que suba ao abrir o app
+        if (Store.ligado(this)) WatchSyncService.iniciar(this)
+    }
+
+    override fun onDestroy() {
+        WatchBle.removeOuvinte(bleForwarder)
+        super.onDestroy()
     }
 
     @Deprecated("compat")
