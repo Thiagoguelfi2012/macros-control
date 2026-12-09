@@ -19,8 +19,15 @@
 
   const VIBRA_PADRAO = 0x50; // vibração CONTÍNUA confirmada no QWatch Pro (para só no botão físico)
   const getCmd = () => (window.BLE && BLE.frame16 ? BLE.frame16(VIBRA_PADRAO, [], false) : '');
-  const getAlarmes = () => { try { return JSON.parse(localStorage.getItem('relogioAlarmes') || '[]'); } catch { return []; } };
-  const setAlarmes = (a) => localStorage.setItem('relogioAlarmes', JSON.stringify(a));
+  const temNativo = () => !!(window.WatchNative && WatchNative.disponivel());
+  const getAlarmes = () => {
+    if (temNativo()) { const n = WatchNative.getAlarmes(); if (Array.isArray(n)) return n; }
+    try { return JSON.parse(localStorage.getItem('relogioAlarmes') || '[]'); } catch { return []; }
+  };
+  const setAlarmes = (a) => {
+    localStorage.setItem('relogioAlarmes', JSON.stringify(a));
+    if (temNativo()) WatchNative.setAlarmes(a); // nativo reagenda via AlarmManager
+  };
 
   // comandos conhecidos (do mapa de engenharia reversa). [rótulo, key, payload]
   const CMDS = [
@@ -183,6 +190,19 @@
         <span id="rel-parar-txt" class="sub">vibrando…</span>
       </div>
 
+      <div id="rel-servico" hidden style="margin-top:18px;padding-top:12px;border-top:1px solid var(--border)">
+        <h4 style="margin:0">Serviço em segundo plano</h4>
+        <p class="sub">Mantém a conexão viva, mede os batimentos a cada 5 min e dispara os alarmes mesmo com o app fechado.</p>
+        <div class="settings-row" style="flex-wrap:wrap;gap:8px">
+          <button class="btn btn-primary" id="rel-serv-toggle">Ligar serviço</button>
+          <span id="rel-serv-status" class="sub"></span>
+        </div>
+        <div class="settings-row" id="rel-bat-wrap" hidden style="margin-top:6px;flex-wrap:wrap;gap:8px">
+          <button class="btn" id="rel-bat">🔋 Permitir rodar em segundo plano</button>
+          <button class="btn-link" id="rel-autostart">autostart (MIUI)</button>
+        </div>
+      </div>
+
       <h4 style="margin-top:18px">Alarmes <span class="sub">(sem dia = toca uma vez)</span></h4>
       <div id="rel-alarmes"></div>
       <div class="settings-row" style="margin-top:8px;flex-wrap:wrap;gap:8px">
@@ -273,7 +293,42 @@
       renderAlarmes();
     };
     renderAlarmes();
+    configurarServico();
     atualizarEstadoConexao();
+  }
+
+  function atualizarServico() {
+    if (!temNativo()) return;
+    const on = WatchNative.ligado();
+    const btn = $('rel-serv-toggle'); if (btn) btn.textContent = on ? 'Desligar serviço' : 'Ligar serviço';
+    const st = $('rel-serv-status'); if (st) st.textContent = on ? 'ligado — medindo a cada 5 min' : 'desligado';
+    const batWrap = $('rel-bat-wrap'); if (batWrap) batWrap.hidden = !on || WatchNative.ignorandoBateria();
+  }
+
+  function configurarServico() {
+    const box = $('rel-servico');
+    if (!box) return;
+    if (!temNativo()) { box.hidden = true; return; }
+    box.hidden = false;
+    // na 1ª vez, leva os alarmes do localStorage para o nativo
+    try {
+      const natA = WatchNative.getAlarmes();
+      const locA = JSON.parse(localStorage.getItem('relogioAlarmes') || '[]');
+      if (Array.isArray(natA) && natA.length === 0 && locA.length) WatchNative.setAlarmes(locA);
+    } catch {}
+    atualizarServico();
+    $('rel-serv-toggle').onclick = () => {
+      if (WatchNative.ligado()) {
+        WatchNative.parar();
+      } else {
+        const addr = BLE.addr && BLE.addr();
+        if (!addr) { const st = $('rel-serv-status'); if (st) st.textContent = 'conecte/pareie o relógio primeiro'; return; }
+        WatchNative.iniciar(addr, BLE.frame16(0x50, [], false));
+      }
+      setTimeout(atualizarServico, 500);
+    };
+    $('rel-bat').onclick = () => { WatchNative.pedirBateria(); setTimeout(atualizarServico, 1500); };
+    $('rel-autostart').onclick = () => WatchNative.abrirAutostart();
   }
 
   // Ao abrir os Ajustes, confirma se o relógio continua conectado no nativo
@@ -351,6 +406,7 @@
   // agendador (app aberto)
   const ultimoMin = {};
   function tick() {
+    if (temNativo()) return; // no app, os alarmes disparam pelo serviço (AlarmManager), app aberto ou fechado
     const lista = getAlarmes();
     if (!lista.length) return;
     const now = new Date();
