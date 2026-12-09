@@ -360,8 +360,19 @@
       renderAlarmes();
     };
     renderAlarmes();
-    mostrarConsole(BLE.conectado && BLE.conectado());
-    if (BLE.conectado && BLE.conectado()) status('conectado');
+    atualizarEstadoConexao();
+  }
+
+  // Ao abrir os Ajustes, confirma se o relógio continua conectado no nativo
+  // (a conexão sobrevive à troca de aba; só o estado em JS zera).
+  async function atualizarEstadoConexao() {
+    if (BLE.conectado && BLE.conectado()) { status('conectado'); mostrarConsole(true); return; }
+    if (!BLE.addr || !BLE.addr()) { status('desconectado'); mostrarConsole(false); return; }
+    status('verificando…');
+    let vivo = false;
+    try { vivo = BLE.verificar ? await BLE.verificar() : false; } catch {}
+    status(vivo ? 'conectado' : 'desconectado');
+    mostrarConsole(vivo);
   }
 
   function renderDias() {

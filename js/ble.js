@@ -106,6 +106,19 @@
     });
   }
 
+  // Confirma se a conexão nativa sobreviveu à troca de aba. Marca conectado e
+  // avisa os assinantes (a UI dos Ajustes atualiza para "conectado").
+  BLE.verificar = function () {
+    return new Promise((res) => {
+      if (conectado) { res(true); return; }
+      if (!BLE.addr()) { res(false); return; }
+      probeConectado().then((vivo) => {
+        if (vivo) { conectado = true; window.__bleEvent('ready'); }
+        res(vivo);
+      });
+    });
+  };
+
   // ---- medição (FC ao vivo via 0x69) ----
   // Coleta ~30s; byte3 = FC. Encerra com payload[0]=0. onProg(hr) a cada leitura.
   async function medir(onProg) {
