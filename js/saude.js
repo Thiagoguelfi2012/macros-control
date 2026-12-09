@@ -190,12 +190,25 @@
     for (const r of todos) (porTipo[r.tipo] = porTipo[r.tipo] || []).push(r);
 
     const hoje = diaDe(Date.now());
+    const SEMPRE = new Set(['pressao']); // cards exibidos mesmo sem leitura ainda
     let algum = false;
     for (const tipo of ORDEM) {
       const lista = porTipo[tipo];
-      if (!lista || !lista.length) continue;
-      algum = true;
+      const temDado = lista && lista.length;
+      if (!temDado && !SEMPRE.has(tipo)) continue;
       const t = TIPOS[tipo];
+      if (!temDado) {
+        algum = true;
+        const vazio = el('div', 'saude-card clicavel');
+        vazio.innerHTML = `
+          <div class="saude-card-top"><span class="saude-ic">${t.icone}</span>${t.nome}</div>
+          <div class="saude-valor">— <span class="saude-un">${t.un}</span></div>
+          <div class="saude-leg">sem leitura ›</div>`;
+        vazio.onclick = () => abrirDetalhe(tipo);
+        grid.appendChild(vazio);
+        continue;
+      }
+      algum = true;
       const r = lista[lista.length - 1]; // getSaude vem ordenado por ts
       const valorTxt = valorExibicao(tipo, r.valor, r.valor2);
       const legenda = t.modo === 'cumulativo' ? (diaDe(r.ts) === hoje ? 'hoje' : labelDia(diaDe(r.ts), { day: '2-digit', month: '2-digit' })) : quando(r.ts);

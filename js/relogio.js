@@ -67,6 +67,75 @@
     try { BLE.send(hex); logRel('>', hex); } catch {}
   }
 
+  // ---- leitura humanizada dos frames recebidos (offsets da doc QWatch) ----
+  const humanoLinhas = [];
+  function humano(txt) {
+    const el = $('rel-humano');
+    const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    humanoLinhas.push(`${hora}  ${txt}`);
+    if (humanoLinhas.length > 20) humanoLinhas.shift();
+    if (el) { el.textContent = humanoLinhas.join('\n'); el.scrollTop = el.scrollHeight; }
+  }
+  function bytesFrame(hex) { const b = []; for (let i = 0; i < hex.length; i += 2) b.push(parseInt(hex.slice(i, i + 2), 16)); return b; }
+
+  // Recebe o frame de 16 bytes; payload = bytes 1..14 (p[0] = byte1 do frame).
+  function humanizar(hexRaw) {
+    const hex = (hexRaw || '').toLowerCase();
+    if (hex.length !== 32) return null;
+    const b = bytesFrame(hex);
+    const key = b[0] & 0x7f;
+    const resp = !!(b[0] & 0x80);
+    const p = b.slice(1, 15);
+    if (p.every((x) => x === 0xee)) return { texto: `0x${key.toString(16)}: comando não suportado por este relógio` };
+    switch (key) {
+      case 0x03:
+        return { texto: `🔋 Bateria: ${p[0]}%${p[1] === 1 ? ' (carregando)' : ''}` };
+      case 0x14: { // pressão — 1 registro por frame (ts LE 4B + sys + dia)
+        const ts4 = p.slice(0, 4);
+        if (ts4.every((x) => x === 0xff)) return { texto: '🩸 Pressão: fim do histórico' };
+        const sys = p[4], dia = p[5];
+        if (!sys || !dia) return null;
+        const localSec = ((p[0]) | (p[1] << 8) | (p[2] << 16) | (p[3] << 24)) >>> 0;
+        const epochSec = localSec + new Date().getTimezoneOffset() * 60;
+        const dt = new Date(epochSec * 1000);
+        const quando = isFinite(dt) ? dt.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        return {
+          texto: `🩸 Pressão: ${sys}/${dia} mmHg${quando ? ' · ' + quando : ''}`,
+          salvar: { tipo: 'pressao', valor: sys, valor2: dia, ts: dt.toISOString(), origem: 'relogio' },
+        };
+      }
+      case 0x69:
+      case 0x6a: { // FC / SpO2 (valor = byte3; extras byte4/5)
+        const fc = p[2], e = p[3] || 0;
+        const partes = [];
+        if (fc) partes.push(`FC ${fc} bpm`);
+        if (e >= 70 && e <= 100) partes.push(`SpO₂ ${e}%`);
+        return { texto: partes.length ? `❤️ ${partes.join(' · ')}` : `medida: b3=${fc} b4=${e} b5=${p[4] || 0}` };
+      }
+      case 0x37:
+        return p[0] === 0 ? { texto: `🧠 Estresse: ${p[1]} registro(s)…` } : null;
+      case 0x0a:
+        return { texto: `🕒 ${p[1] === 0 ? '24h' : '12h'}, ${p[2] === 0 ? 'métrico' : 'imperial'} · perfil: idade ${p[4]}, alt ${p[5]}cm, peso ${p[6]}kg` };
+      case 0x01:
+        return { texto: '⚙️ Capacidades do relógio recebidas' };
+      case 0x16:
+        return { texto: `❤️ Config. FC: ${p[0] ? 'ligado' : 'desligado'}, intervalo ${p[1] || '?'} min` };
+      case 0x44:
+        return { texto: '🛏️ Sono: dados recebidos' };
+      default:
+        return { texto: `0x${key.toString(16)}${resp ? ' [resp]' : ''} · ${p.slice(0, 6).join(' ')}…` };
+    }
+  }
+  function processarFrame(hex) {
+    let r;
+    try { r = humanizar(hex); } catch { r = null; }
+    if (!r) return;
+    humano(r.texto);
+    if (r.salvar && window.MacroDB && MacroDB.saveSaude) {
+      try { MacroDB.saveSaude(r.salvar); } catch {}
+    }
+  }
+
   // ---- vibração repetida (alarme / achar) até parar ----
   let vibraTimer = null;
   let ultimoVibEnvio = 0;
@@ -204,6 +273,10 @@
       <details id="rel-console" class="rel-console" hidden>
         <summary>Comandos (avançado)</summary>
         <div class="rel-cmds" id="rel-cmds"></div>
+        <div class="rel-humano-wrap">
+          <div class="sub" style="margin:8px 0 2px">Resultado</div>
+          <pre id="rel-humano" class="rel-humano"></pre>
+        </div>
         <div class="settings-row" style="margin-top:8px">
           <input id="rel-hex" class="rel-time" placeholder="hex cru" />
           <button class="btn" id="rel-send">Enviar</button>
@@ -342,6 +415,7 @@
     });
     BLE.onData((hex) => {
       logRel('<', hex);
+      processarFrame(hex); // leitura humanizada + salva pressão no banco
       // botão físico do relógio costuma devolver um frame com a mesma chave → para a vibração
       if (vibraTimer && hex.length === 32 && (Date.now() - ultimoVibEnvio) > 2000) {
         const k = parseInt(hex.slice(0, 2), 16) & 0x7f;
