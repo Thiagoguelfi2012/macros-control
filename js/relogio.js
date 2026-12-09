@@ -105,12 +105,14 @@
         };
       }
       case 0x69:
-      case 0x6a: { // FC / SpO2 (valor = byte3; extras byte4/5)
-        const fc = p[2], e = p[3] || 0;
-        const partes = [];
-        if (fc) partes.push(`FC ${fc} bpm`);
-        if (e >= 70 && e <= 100) partes.push(`SpO₂ ${e}%`);
-        return { texto: partes.length ? `❤️ ${partes.join(' · ')}` : `medida: b3=${fc} b4=${e} b5=${p[4] || 0}` };
+      case 0x6a: { // medição composta: p0=tipo, valores em p2/p3/p4
+        const t = p[0], v1 = p[2], v2 = p[3], v3 = p[4];
+        const pistas = [];
+        if (v1 >= 40 && v1 <= 220) pistas.push(`FC?${v1}`);
+        if (v1 >= 85 && v1 <= 100) pistas.push(`SpO₂?${v1}`);
+        if (v1 >= 90 && v1 <= 200 && v2 >= 40 && v2 <= 130) pistas.push(`PA?${v1}/${v2}`);
+        if (v2 >= 90 && v2 <= 200 && v3 >= 40 && v3 <= 130) pistas.push(`PA?${v2}/${v3}`);
+        return { texto: `❤️ 0x${key.toString(16)} tipo=${t} [${v1} ${v2} ${v3}]${pistas.length ? ' · ' + pistas.join(' ') : ''}` };
       }
       case 0x37:
         return p[0] === 0 ? { texto: `🧠 Estresse: ${p[1]} registro(s)…` } : null;
