@@ -18,11 +18,8 @@
   const $ = (id) => document.getElementById(id);
 
   const VIBRA_PADRAO = 0x50; // vibração CONTÍNUA confirmada no QWatch Pro (para só no botão físico)
-  const frameVibra = () => (window.BLE && BLE.frame16 ? BLE.frame16(VIBRA_PADRAO, [], false) : '');
-  const getCmd = () => localStorage.getItem('relogioVibraCmd') || frameVibra();
-  const setCmd = (hex) => localStorage.setItem('relogioVibraCmd', hex);
-  const getModo = () => localStorage.getItem('relogioVibraModo') || 'continuo'; // 'pulso' | 'continuo'
-  const setModo = (m) => localStorage.setItem('relogioVibraModo', m);
+  const getCmd = () => (window.BLE && BLE.frame16 ? BLE.frame16(VIBRA_PADRAO, [], false) : '');
+  const getModo = () => 'continuo'; // fixo: 0x50 vibra até o botão físico
   const getAlarmes = () => { try { return JSON.parse(localStorage.getItem('relogioAlarmes') || '[]'); } catch { return []; } };
   const setAlarmes = (a) => localStorage.setItem('relogioAlarmes', JSON.stringify(a));
 
@@ -162,65 +159,6 @@
     return true;
   }
 
-  // ---- descoberta automática do comando de vibração (varre as 128 chaves) ----
-  const DESC_MIN = 0x00, DESC_MAX = 0x7f, DESC_MS = 2500;
-  const hx = (k) => '0x' + k.toString(16).padStart(2, '0');
-  let descRun = false;
-  let descAtual = null;
-  const msgDesc = (m) => { const e = $('rel-desc-msg'); if (e) e.textContent = m; };
-  function mostrarChave() {
-    const k = $('rel-desc-key'); if (k) k.textContent = descAtual == null ? '—' : hx(descAtual);
-  }
-  async function enviarChave(key) {
-    descAtual = key;
-    mostrarChave();
-    for (let t = 0; t < 3; t++) {
-      try {
-        await BLE.ensureConnected();
-        const f = BLE.frame16(key, [], false);
-        BLE.send(f);
-        logRel('>', f + ` ·teste ${hx(key)}`);
-        return true;
-      } catch {
-        msgDesc(`reconectando… (${hx(key)})`);
-        await sleep(1500);
-      }
-    }
-    return false;
-  }
-  async function descobrirAuto() {
-    if (descRun) return;
-    descRun = true;
-    for (let k = DESC_MIN; k <= DESC_MAX && descRun; k++) {
-      msgDesc(`testando ${hx(k)} (${k - DESC_MIN + 1}/${DESC_MAX - DESC_MIN + 1}) — vibrou? toque “Senti!”`);
-      const ok = await enviarChave(k);
-      if (!ok) { msgDesc(`pausado em ${hx(k)} — reconecte e toque “Descobrir” p/ continuar`); descRun = false; return; }
-      await sleep(DESC_MS);
-    }
-    if (descRun) { msgDesc('fim das 128 chaves — nenhuma vibrou? toque “Descobrir” de novo'); descRun = false; }
-  }
-  function passoDesc(delta) {
-    descRun = false;
-    let k = (descAtual == null ? DESC_MIN : descAtual) + delta;
-    if (k < DESC_MIN) k = DESC_MIN; if (k > DESC_MAX) k = DESC_MAX;
-    enviarChave(k).then((ok) => msgDesc(ok ? `reenviado ${hx(k)}` : 'conecte o relógio'));
-  }
-  function confirmarVibra(modo) {
-    if (descAtual == null) { msgDesc('inicie a descoberta primeiro'); return; }
-    descRun = false;
-    setCmd(BLE.frame16(descAtual, [], false));
-    setModo(modo);
-    atualizarCmdInfo();
-    msgDesc(`salvo: ${hx(descAtual)} (${modo === 'continuo' ? 'contínuo' : 'pulso 5s'}) ✓`);
-  }
-  function atualizarCmdInfo() {
-    const e = $('rel-cmd-info');
-    if (!e) return;
-    const c = getCmd();
-    const k = c && c.length >= 2 ? hx(parseInt(c.slice(0, 2), 16) & 0x7f) : '—';
-    e.textContent = `Vibração: ${k} (${getModo() === 'continuo' ? 'contínuo' : 'pulso 5s'}) ✓`;
-  }
-
   function render() {
     const el = document.getElementById('relogio-sec');
     if (!el) return;
@@ -246,23 +184,6 @@
       <div class="settings-row" id="rel-parar-wrap" hidden style="margin-top:8px">
         <button class="btn" id="rel-parar" style="background:#c0392b;color:#fff;border-color:#c0392b">⏹ Parar vibração</button>
         <span id="rel-parar-txt" class="sub">vibrando…</span>
-      </div>
-      <p class="sub" style="margin-top:4px"><span id="rel-cmd-info"></span>
-        <button class="btn-link" id="rel-redescobrir">redescobrir</button></p>
-      <div id="rel-desc">
-        <p class="sub">Já vem configurado (0x50, contínuo — para no botão do relógio). Se quiser trocar, toque <b>Descobrir</b>: varre as <b>128 chaves</b> (0x00–0x7F). Quando vibrar, toque <b>“Senti!”</b>, ajuste com ◀ ▶ e confirme <b>contínuo</b> ou <b>pulso</b>.</p>
-        <div class="settings-row" style="flex-wrap:wrap;gap:6px">
-          <button class="btn btn-primary" id="rel-desc-start">▶ Descobrir (128)</button>
-          <button class="btn" id="rel-desc-pausar">⏸ Senti!</button>
-          <button class="btn" id="rel-desc-prev">◀</button>
-          <span id="rel-desc-key" style="font-family:monospace;min-width:48px;text-align:center">—</span>
-          <button class="btn" id="rel-desc-next">▶</button>
-        </div>
-        <div class="settings-row" style="margin-top:6px;flex-wrap:wrap;gap:6px">
-          <button class="btn btn-primary" id="rel-eeste-cont">É este — contínuo</button>
-          <button class="btn" id="rel-eeste-pulso">É este — pulso 5s</button>
-          <span id="rel-desc-msg" class="sub"></span>
-        </div>
       </div>
 
       <h4 style="margin-top:18px">Alarmes <span class="sub">(sem dia = toca uma vez)</span></h4>
@@ -303,24 +224,14 @@
     };
     $('rel-desconectar').onclick = () => BLE.disconnect();
 
-    // achar + descoberta
+    // achar relógio (vibração 0x50 contínua, para no botão físico)
     $('rel-achar').onclick = async () => {
       const m = $('rel-achar-msg');
       if (m) m.textContent = 'vibrando…';
       const ok = await vibrarRepetir('Achar relógio');
-      if (m) m.textContent = ok
-        ? (getModo() === 'continuo' ? 'vibrando — aperte o botão do relógio p/ parar' : 'vibrando a cada 5s — toque “Parar” ou o botão')
-        : 'conecte o relógio primeiro';
+      if (m) m.textContent = ok ? 'vibrando — aperte o botão do relógio p/ parar' : 'conecte o relógio primeiro';
     };
     $('rel-parar').onclick = () => { pararVibracao(); const m = $('rel-achar-msg'); if (m) m.textContent = 'parado'; };
-    $('rel-redescobrir').onclick = () => descobrirAuto();
-    $('rel-desc-start').onclick = () => descobrirAuto();
-    $('rel-desc-pausar').onclick = () => { descRun = false; msgDesc(descAtual == null ? 'nada testado ainda' : `parado em ${hx(descAtual)} — ajuste ◀ ▶ e confirme`); };
-    $('rel-desc-prev').onclick = () => passoDesc(-1);
-    $('rel-desc-next').onclick = () => passoDesc(1);
-    $('rel-eeste-cont').onclick = () => confirmarVibra('continuo');
-    $('rel-eeste-pulso').onclick = () => confirmarVibra('pulso');
-    atualizarCmdInfo();
 
     // console de comandos
     const cmdsEl = $('rel-cmds');
