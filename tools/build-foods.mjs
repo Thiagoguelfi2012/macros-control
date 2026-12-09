@@ -25,7 +25,7 @@ const OUT = join(ROOT, 'data', 'foods.json');
 const MANIFESTO = join(ROOT, 'data', 'foods-manifest.json');
 
 // Versão da base. Deve acompanhar o FOODS_VERSION de js/db.js.
-const VERSAO = 116;
+const VERSAO = 117;
 const TARGET_TOTAL = 25000; // efetivamente "tudo": inclui todas as fontes
 
 const SOURCES = {
@@ -1107,6 +1107,24 @@ async function main() {
     }
   };
 
+  // Correções pontuais de valores claramente errados nas bases públicas.
+  // Chave = nome normalizado (norm). Ao mudar o carbo, a energia é recalculada
+  // pela regra de Atwater (4 kcal/g) para o registro ficar consistente.
+  const CORRECOES = {
+    // TACO: hambúrguer grelhado vinha com 11.3 g de carbo — mais que o cru (4.2).
+    // Grelhar não adiciona carboidrato; alinhado ao cru.
+    'hamburguer bovino grelhado': { c: 4.2 },
+    'hamburguer bovino industrializado grelhado': { c: 4.2 },
+  };
+  const aplicarCorrecao = (food, key) => {
+    const corr = CORRECOES[key];
+    if (!corr) return food;
+    const cAntes = food.c;
+    for (const k of Object.keys(corr)) food[k] = corr[k];
+    if (corr.c != null && food.kcal) food.kcal = round1(food.kcal + 4 * (corr.c - cAntes));
+    return food;
+  };
+
   const push = (food, permiteZerado = false) => {
     const key = norm(food.n);
     if (!key || seen.has(key)) return false;
@@ -1115,7 +1133,7 @@ async function main() {
     // cobre. Curados/marcas podem ser legitimamente zero (Coca zero, creatina).
     if (!permiteZerado && !food.kcal && !food.p && !food.c && !food.g) return false;
     seen.add(key);
-    foods.push(food);
+    foods.push(aplicarCorrecao(food, key));
     return true;
   };
   const fixEnergy = (f) => {
