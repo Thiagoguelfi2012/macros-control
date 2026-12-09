@@ -41,6 +41,10 @@ object Store {
 
     fun limparBuffer(c: Context) { sp(c).edit().putString("buffer", "[]").apply() }
 
+    // frame que parou a vibração (candidato ao "botão físico") — p/ mapear depois
+    fun setBotaoFrame(c: Context, hex: String) { sp(c).edit().putString("botao", hex).apply() }
+    fun getBotaoFrame(c: Context): String = sp(c).getString("botao", "") ?: ""
+
     // ---- alarmes ----
     fun setAlarmes(c: Context, json: String) { sp(c).edit().putString("alarmes", json).apply() }
 

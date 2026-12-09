@@ -195,8 +195,9 @@ class WatchSyncService : Service() {
     private fun checarBotao(hex: String) {
         if (hex.length != 32) return
         if (System.currentTimeMillis() - ultimaVibra <= 2000) return // ignora eco do próprio envio
-        val key = try { Integer.parseInt(hex.substring(0, 2), 16) and 0x7f } catch (_: Exception) { -1 }
-        if (key == 0x50) pararVibra("Alarme parado no relógio")
+        // qualquer pacote recebido para a vibração — e guardamos o hex p/ mapear o botão
+        Store.setBotaoFrame(this, hex)
+        pararVibra("Alarme parado (pacote $hex)")
     }
 
     private fun pararVibra(msg: String? = null) {

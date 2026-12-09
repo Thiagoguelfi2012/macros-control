@@ -184,6 +184,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface fun pendentes(): String = Store.getBuffer(this@MainActivity).toString()
+        @JavascriptInterface fun botaoFrame(): String = Store.getBotaoFrame(this@MainActivity)
         @JavascriptInterface fun limparBuffer() { Store.limparBuffer(this@MainActivity) }
         @JavascriptInterface fun getAlarmes(): String = Store.getAlarmes(this@MainActivity).toString()
 
