@@ -101,8 +101,10 @@
       let vivo = false;
       const cb = () => { vivo = true; };
       subsData.push(cb);
+      // manda a bateria 2x (a 1ª pode se perder logo após trocar de aba) e espera um pouco mais
       try { AB().send(frame16(0x03, [], false)); } catch {}
-      setTimeout(() => { BLE.off(subsData, cb); res(vivo); }, 1300);
+      setTimeout(() => { if (!vivo) { try { AB().send(frame16(0x03, [], false)); } catch {} } }, 500);
+      setTimeout(() => { BLE.off(subsData, cb); res(vivo); }, 1800);
     });
   }
 
@@ -123,10 +125,13 @@
   // Coleta ~30s; byte3 = FC. Encerra com payload[0]=0. onProg(hr) a cada leitura.
   async function medir(onProg) {
     await BLE.ensureConnected();
+    await sleep(300); // deixa a conexão assentar antes de disparar a medição
     let hr = 0;
     let spo2 = 0;
+    let frames = 0; // quantos frames 0x69 chegaram (p/ distinguir "sem comunicação")
     const cb = (hex) => {
-      if (hex.length !== 32 || hex.slice(0, 2) !== '69') return;
+      if (hex.length !== 32 || (parseInt(hex.slice(0, 2), 16) & 0x7f) !== 0x69) return;
+      frames++;
       const b3 = parseInt(hex.slice(6, 8), 16);
       const b4 = parseInt(hex.slice(8, 10), 16);
       const b5 = parseInt(hex.slice(10, 12), 16);
@@ -136,6 +141,8 @@
     };
     subsData.push(cb);
     BLE.send(frame16(0x69, [1]));
+    // reenvia o disparo após 1s (caso o 1º se perca ao assentar a conexão)
+    setTimeout(() => { if (frames === 0) { try { BLE.send(frame16(0x69, [1])); } catch {} } }, 1000);
     // espera até ~45s (a FC costuma travar só depois de ~25s), encerra antes se estabilizou
     let estavel = 0;
     let ultimo = 0;
@@ -150,7 +157,7 @@
     }
     BLE.send(frame16(0x69, [0]));
     BLE.off(subsData, cb);
-    return { hr, spo2 };
+    return { hr, spo2, frames };
   }
   BLE.medir = medir;
 
@@ -160,8 +167,8 @@
   async function medirTudo(onProg) {
     await BLE.ensureConnected();
     const resumo = {};
-    if (onProg) onProg('medindo batimentos… (fique parado ~40s)');
     const r = await medir((hr) => onProg && onProg(`FC ${hr} bpm…`));
+    resumo.frames = r.frames || 0;
     const ts = new Date().toISOString();
     if (r.hr > 0 && typeof MacroDB !== 'undefined') { await MacroDB.saveSaude({ tipo: 'batimentos', valor: r.hr, origem: 'relogio', ts }); resumo.fc = r.hr; }
     if (r.spo2 > 0 && typeof MacroDB !== 'undefined') { await MacroDB.saveSaude({ tipo: 'spo2', valor: r.spo2, origem: 'relogio', ts }); resumo.spo2 = r.spo2; }
@@ -240,14 +247,26 @@
       const addr = BLE.addr();
       if (!addr) { msg.textContent = 'pareie o relógio nos Ajustes primeiro'; return; }
       btn.disabled = true;
+      // contador pra não parecer travado durante a medição (~45s)
+      let seg = 0;
+      let fcMsg = '';
+      const tick = setInterval(() => {
+        seg++;
+        if (seg <= 3) msg.textContent = 'conectando ao relógio…';
+        else msg.textContent = fcMsg || `medindo batimentos… ${seg - 3}s (fique parado, relógio no pulso)`;
+      }, 1000);
       try {
-        msg.textContent = BLE.conectado() ? 'atualizando…' : 'verificando conexão…';
-        const r = await BLE.medirTudo((m) => { msg.textContent = m; });
+        msg.textContent = 'conectando ao relógio…';
+        const r = await BLE.medirTudo((m) => { if (/^FC \d/.test(m)) fcMsg = m + ' — confirmando…'; });
+        clearInterval(tick);
         const partes = [];
         if (r.fc) partes.push(`FC ${r.fc} bpm`);
         if (r.spo2) partes.push(`SpO₂ ${r.spo2}%`);
-        msg.textContent = (partes.length ? partes.join(' · ') + ' · ' : '') + 'atualizado (SpO₂/pressão vêm do Health Connect)';
+        if (r.fc) msg.textContent = partes.join(' · ') + ' · atualizado (SpO₂/pressão: Health Connect)';
+        else if (!r.frames) msg.textContent = 'não consegui falar com o relógio — reconecte nos Ajustes e tente de novo';
+        else msg.textContent = 'relógio respondeu, mas não travou a FC — ajuste no pulso e tente de novo';
       } catch (e) {
+        clearInterval(tick);
         msg.textContent = 'erro: ' + (e && e.message ? e.message : e);
       } finally {
         btn.disabled = false;

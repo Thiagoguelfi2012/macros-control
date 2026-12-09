@@ -209,9 +209,15 @@
         continue;
       }
       algum = true;
-      const r = lista[lista.length - 1]; // getSaude vem ordenado por ts
+      let r = lista[lista.length - 1]; // getSaude vem ordenado por ts
+      // cumulativos (passos/calorias/distância): sempre o total de HOJE (0 se ainda não houver),
+      // senão depois da meia-noite o card fica preso no valor de ontem.
+      if (t.modo === 'cumulativo') {
+        const hojeReg = lista.find((x) => diaDe(x.ts) === hoje);
+        r = hojeReg || { ts: hoje + 'T12:00:00', valor: 0 };
+      }
       const valorTxt = valorExibicao(tipo, r.valor, r.valor2);
-      const legenda = t.modo === 'cumulativo' ? (diaDe(r.ts) === hoje ? 'hoje' : labelDia(diaDe(r.ts), { day: '2-digit', month: '2-digit' })) : quando(r.ts);
+      const legenda = t.modo === 'cumulativo' ? 'hoje' : quando(r.ts);
       const card = el('div', 'saude-card clicavel');
       card.innerHTML = `
         <div class="saude-card-top"><span class="saude-ic">${t.icone}</span>${t.nome}</div>
