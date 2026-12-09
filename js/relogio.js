@@ -262,7 +262,7 @@
         </div>
       </div>
 
-      <h4 style="margin-top:18px">Alarmes <span class="sub">(tocam com o app aberto)</span></h4>
+      <h4 style="margin-top:18px">Alarmes <span class="sub">(sem dia = toca uma vez)</span></h4>
       <div id="rel-alarmes"></div>
       <div class="settings-row" style="margin-top:8px;flex-wrap:wrap;gap:8px">
         <input type="time" id="rel-hora" class="rel-time" />
@@ -389,7 +389,7 @@
     lista.forEach((a) => {
       const linha = document.createElement('div');
       linha.className = 'rel-alarme';
-      const diasTxt = a.dias && a.dias.length ? a.dias.map((d) => DIAS[d]).join(' ') : 'todos os dias';
+      const diasTxt = a.dias && a.dias.length ? a.dias.map((d) => DIAS[d]).join(' ') : 'uma vez';
       linha.innerHTML = `
         <span class="rel-alarme-h">${a.hora}</span>
         <span class="rel-alarme-d sub">${diasTxt}</span>
@@ -450,6 +450,12 @@
       if (ultimoMin[a.id] === minKey) continue;
       ultimoMin[a.id] = minKey;
       vibrarRepetir('Alarme ' + a.hora);
+      if (!a.dias || !a.dias.length) { // sem dias = toca uma vez e desativa
+        const l = getAlarmes();
+        const x = l.find((y) => y.id === a.id);
+        if (x) { x.ativo = false; setAlarmes(l); }
+        renderAlarmes();
+      }
     }
   }
 
