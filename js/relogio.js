@@ -19,7 +19,6 @@
 
   const VIBRA_PADRAO = 0x50; // vibração CONTÍNUA confirmada no QWatch Pro (para só no botão físico)
   const getCmd = () => (window.BLE && BLE.frame16 ? BLE.frame16(VIBRA_PADRAO, [], false) : '');
-  const getModo = () => 'continuo'; // fixo: 0x50 vibra até o botão físico
   const getAlarmes = () => { try { return JSON.parse(localStorage.getItem('relogioAlarmes') || '[]'); } catch { return []; } };
   const setAlarmes = (a) => localStorage.setItem('relogioAlarmes', JSON.stringify(a));
 
@@ -150,12 +149,10 @@
     pararVibracao();
     const bater = () => { ultimoVibEnvio = Date.now(); try { BLE.send(cmd); logRel('>', cmd + ' ·vibra'); } catch {} };
     bater();
-    // contínuo: envia 1x e o relógio vibra até o botão físico (sem "Parar").
-    // pulso: reenvia a cada 5s e mostra o botão "Parar".
-    const continuo = getModo() === 'continuo';
-    if (!continuo) vibraTimer = setInterval(bater, 5000);
-    const w = $('rel-parar-wrap'); if (w) w.hidden = continuo;
-    const t = $('rel-parar-txt'); if (t) t.textContent = (rotulo || 'vibrando') + ' — repete a cada 5s';
+    // o 0x50 vibra ~8s; repete a cada 10s até o botão físico do relógio (ou "Parar").
+    vibraTimer = setInterval(bater, 10000);
+    const w = $('rel-parar-wrap'); if (w) w.hidden = false;
+    const t = $('rel-parar-txt'); if (t) t.textContent = (rotulo || 'vibrando') + ' — a cada 10s até o botão';
     return true;
   }
 
@@ -229,7 +226,7 @@
       const m = $('rel-achar-msg');
       if (m) m.textContent = 'vibrando…';
       const ok = await vibrarRepetir('Achar relógio');
-      if (m) m.textContent = ok ? 'vibrando — aperte o botão do relógio p/ parar' : 'conecte o relógio primeiro';
+      if (m) m.textContent = ok ? 'vibrando a cada 10s — aperte o botão do relógio ou toque Parar' : 'conecte o relógio primeiro';
     };
     $('rel-parar').onclick = () => { pararVibracao(); const m = $('rel-achar-msg'); if (m) m.textContent = 'parado'; };
 
