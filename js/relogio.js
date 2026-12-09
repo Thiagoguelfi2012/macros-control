@@ -301,7 +301,9 @@
     if (!temNativo()) return;
     const on = WatchNative.ligado();
     const btn = $('rel-serv-toggle'); if (btn) btn.textContent = on ? 'Desligar serviço' : 'Ligar serviço';
-    const st = $('rel-serv-status'); if (st) st.textContent = on ? 'ligado — medindo a cada 5 min' : 'desligado';
+    const bf = WatchNative.botaoFrame ? WatchNative.botaoFrame() : '';
+    const st = $('rel-serv-status');
+    if (st) st.textContent = (on ? 'ligado — medindo a cada 5 min' : 'desligado') + (bf ? ` · pacote que parou alarme: ${bf}` : '');
     const batWrap = $('rel-bat-wrap'); if (batWrap) batWrap.hidden = !on || WatchNative.ignorandoBateria();
   }
 

@@ -16,6 +16,7 @@
     setAlarmes(arr) { try { AW().setAlarmes(JSON.stringify(arr || [])); } catch {} },
     getAlarmes() { try { return JSON.parse(AW().getAlarmes() || '[]'); } catch { return null; } },
     setVibra(hex) { try { AW().setVibra(hex || ''); } catch {} },
+    botaoFrame() { try { return AW().botaoFrame() || ''; } catch { return ''; } },
     ignorandoBateria() { try { return !!AW().ignorandoBateria(); } catch { return true; } },
     pedirBateria() { try { AW().pedirBateria(); } catch {} },
     abrirAutostart() { try { AW().abrirAutostart(); } catch {} },
