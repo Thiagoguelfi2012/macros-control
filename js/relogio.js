@@ -395,10 +395,13 @@
     BLE.onData((hex) => {
       logRel('<', hex);
       processarFrame(hex); // leitura humanizada + salva pressão no banco
-      // botão físico do relógio costuma devolver um frame com a mesma chave → para a vibração
+      // durante a vibração, QUALQUER pacote (fora o eco do nosso envio nos últimos 2s)
+      // para o loop e é destacado — assim mapeamos qual frame o botão físico manda.
       if (vibraTimer && hex.length === 32 && (Date.now() - ultimoVibEnvio) > 2000) {
-        const k = parseInt(hex.slice(0, 2), 16) & 0x7f;
-        if (k === cmdKey()) pararVibracao();
+        pararVibracao();
+        humano('⏹ vibração parou NESTE pacote: ' + hex + '  (me manda esse hex)');
+        logRel('*', 'PAROU VIBRAÇÃO: ' + hex);
+        const m = $('rel-achar-msg'); if (m) m.textContent = 'parou no pacote: ' + hex;
       }
     });
   }
