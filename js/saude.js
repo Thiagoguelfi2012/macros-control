@@ -190,7 +190,7 @@
     for (const r of todos) (porTipo[r.tipo] = porTipo[r.tipo] || []).push(r);
 
     const hoje = diaDe(Date.now());
-    const SEMPRE = new Set(['pressao']); // cards exibidos mesmo sem leitura ainda
+    const SEMPRE = new Set(['pressao', 'spo2']); // cards exibidos mesmo sem leitura ainda
     let algum = false;
     for (const tipo of ORDEM) {
       const lista = porTipo[tipo];
