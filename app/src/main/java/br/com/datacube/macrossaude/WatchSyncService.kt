@@ -76,7 +76,7 @@ class WatchSyncService : Service() {
         handler.postDelayed(cicloRef, CICLO_MS)
     }
     // referência estável para remover/reagendar
-    private val cicloRef get() = cicloR
+    private val cicloRef: Runnable get() = cicloR
     private val fimMedR = Runnable { finalizarMedicao() }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -171,7 +171,7 @@ class WatchSyncService : Service() {
 
     // ---- alarme (repete o 0x50 a cada 10s até o botão físico; cap de 4 min) ----
     private val vibraR = Runnable { baterVibra() }
-    private val vibraRef get() = vibraR
+    private val vibraRef: Runnable get() = vibraR
     private val capVibraR = Runnable { pararVibra("Alarme encerrado") }
 
     private fun vibrar() {
