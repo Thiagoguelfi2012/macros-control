@@ -158,9 +158,11 @@
   function lerPressao() {
     return new Promise((res) => {
       const regs = [];
+      let frames14 = 0; // quantos frames 0x14 o relógio devolveu (p/ diagnóstico)
       const cb = (hex) => {
         if (hex.length !== 32) return;
         if ((parseInt(hex.slice(0, 2), 16) & 0x7f) !== 0x14) return;
+        frames14++;
         const b = []; for (let i = 0; i < 32; i += 2) b.push(parseInt(hex.slice(i, i + 2), 16));
         const p = b.slice(1, 15);
         if (p.slice(0, 4).every((x) => x === 0xff)) return;
@@ -173,8 +175,10 @@
         if (typeof MacroDB !== 'undefined') { try { MacroDB.saveSaude(reg); } catch {} }
       };
       subsData.push(cb);
+      // tenta variantes do pedido (payload vazio e com flag) p/ dar chance de resposta
       try { BLE.send(frame16(0x14, [], false)); } catch {}
-      setTimeout(() => { BLE.off(subsData, cb); res(regs); }, 4000);
+      setTimeout(() => { try { BLE.send(frame16(0x14, [1], false)); } catch {} }, 700);
+      setTimeout(() => { BLE.off(subsData, cb); res({ regs, frames14 }); }, 4000);
     });
   }
   BLE.lerPressao = lerPressao;
@@ -190,7 +194,8 @@
     if (r.spo2 > 0 && typeof MacroDB !== 'undefined') { await MacroDB.saveSaude({ tipo: 'spo2', valor: r.spo2, origem: 'relogio', ts }); resumo.spo2 = r.spo2; }
     if (onProg) onProg('lendo pressão…');
     const pa = await lerPressao();
-    if (pa.length) resumo.pa = pa[pa.length - 1];
+    resumo.paFrames = pa.frames14;
+    if (pa.regs.length) resumo.pa = pa.regs[pa.regs.length - 1];
     if (onProg) onProg('atualizando passos/calorias…');
     try { if (window.__saudeSync) await window.__saudeSync(90); } catch {}
     if (window.__saudeRender) { try { window.__saudeRender(); } catch {} }
@@ -273,7 +278,9 @@
         if (r.fc) partes.push(`FC ${r.fc} bpm`);
         if (r.spo2) partes.push(`SpO₂ ${r.spo2}%`);
         if (r.pa) partes.push(`PA ${r.pa.valor}/${r.pa.valor2}`);
-        msg.textContent = partes.length ? partes.join(' · ') + ' · atualizado' : 'atualizado (sem novas leituras do relógio)';
+        else if (!r.paFrames) partes.push('pressão: relógio não enviou histórico (meça no QWatch antes)');
+        else partes.push('pressão: respondeu mas sem registro válido');
+        msg.textContent = (partes.length ? partes.join(' · ') : 'sem leituras') + ' · ok';
       } catch (e) {
         msg.textContent = 'erro: ' + (e && e.message ? e.message : e);
       } finally {
