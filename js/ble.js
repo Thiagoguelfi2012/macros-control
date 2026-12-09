@@ -74,19 +74,37 @@
         if (conectado) { res(); return; }
         const a = BLE.addr();
         if (!a) { rej(new Error('sem relógio pareado')); return; }
-        const to = setTimeout(() => { BLE.off(subsEvent, cb); rej(new Error('tempo de conexão')); }, 15000);
-        const cb = (t) => {
-          if (t === 'ready') { clearTimeout(to); BLE.off(subsEvent, cb); res(); }
-          else if (t === 'disconnected' || t === 'no_service' || t === 'no_notify' || t.indexOf('erro') === 0) {
-            clearTimeout(to); BLE.off(subsEvent, cb); rej(new Error(t));
-          }
-        };
-        subsEvent.push(cb);
-        try { AB().connect(a); } catch (e) { clearTimeout(to); BLE.off(subsEvent, cb); rej(e); }
+        // A conexão vive no nativo e sobrevive à troca de abas; só o estado em JS
+        // zera. Primeiro sondamos (envia bateria e espera qualquer frame): se já
+        // está conectado (p.ex. conectado nos Ajustes), não reconecta.
+        probeConectado().then((vivo) => {
+          if (vivo) { conectado = true; res(); return; }
+          const to = setTimeout(() => { BLE.off(subsEvent, cb); rej(new Error('tempo de conexão')); }, 15000);
+          const cb = (t) => {
+            if (t === 'ready') { clearTimeout(to); BLE.off(subsEvent, cb); res(); }
+            else if (t === 'disconnected' || t === 'no_service' || t === 'no_notify' || t.indexOf('erro') === 0) {
+              clearTimeout(to); BLE.off(subsEvent, cb); rej(new Error(t));
+            }
+          };
+          subsEvent.push(cb);
+          try { AB().connect(a); } catch (e) { clearTimeout(to); BLE.off(subsEvent, cb); rej(e); }
+        });
       });
     },
   };
   window.BLE = BLE;
+
+  // Sonda se o relógio já está conectado no nativo: manda bateria (inofensivo) e
+  // considera vivo se vier qualquer frame em ~1,3s.
+  function probeConectado() {
+    return new Promise((res) => {
+      let vivo = false;
+      const cb = () => { vivo = true; };
+      subsData.push(cb);
+      try { AB().send(frame16(0x03, [], false)); } catch {}
+      setTimeout(() => { BLE.off(subsData, cb); res(vivo); }, 1300);
+    });
+  }
 
   // ---- medição (FC ao vivo via 0x69) ----
   // Coleta ~30s; byte3 = FC. Encerra com payload[0]=0. onProg(hr) a cada leitura.
@@ -122,6 +140,50 @@
     return { hr, spo2 };
   }
   BLE.medir = medir;
+
+  // ---- leitura de pressão (histórico 0x14): ts LE 4B + sistólica + diastólica ----
+  function lerPressao() {
+    return new Promise((res) => {
+      const regs = [];
+      const cb = (hex) => {
+        if (hex.length !== 32) return;
+        if ((parseInt(hex.slice(0, 2), 16) & 0x7f) !== 0x14) return;
+        const b = []; for (let i = 0; i < 32; i += 2) b.push(parseInt(hex.slice(i, i + 2), 16));
+        const p = b.slice(1, 15);
+        if (p.slice(0, 4).every((x) => x === 0xff)) return;
+        const sys = p[4], dia = p[5];
+        if (!sys || !dia) return;
+        const localSec = ((p[0]) | (p[1] << 8) | (p[2] << 16) | (p[3] << 24)) >>> 0;
+        const dt = new Date((localSec + new Date().getTimezoneOffset() * 60) * 1000);
+        const reg = { tipo: 'pressao', valor: sys, valor2: dia, ts: isFinite(dt) ? dt.toISOString() : new Date().toISOString(), origem: 'relogio' };
+        regs.push(reg);
+        if (typeof MacroDB !== 'undefined') { try { MacroDB.saveSaude(reg); } catch {} }
+      };
+      subsData.push(cb);
+      try { BLE.send(frame16(0x14, [], false)); } catch {}
+      setTimeout(() => { BLE.off(subsData, cb); res(regs); }, 4000);
+    });
+  }
+  BLE.lerPressao = lerPressao;
+
+  // ---- "Atualizar tudo": FC/SpO2 + pressão + sincroniza passos/calorias ----
+  async function medirTudo(onProg) {
+    await BLE.ensureConnected();
+    const resumo = {};
+    if (onProg) onProg('medindo FC/SpO₂…');
+    const r = await medir((hr) => onProg && onProg(`FC ${hr} bpm…`));
+    const ts = new Date().toISOString();
+    if (r.hr > 0 && typeof MacroDB !== 'undefined') { await MacroDB.saveSaude({ tipo: 'batimentos', valor: r.hr, origem: 'relogio', ts }); resumo.fc = r.hr; }
+    if (r.spo2 > 0 && typeof MacroDB !== 'undefined') { await MacroDB.saveSaude({ tipo: 'spo2', valor: r.spo2, origem: 'relogio', ts }); resumo.spo2 = r.spo2; }
+    if (onProg) onProg('lendo pressão…');
+    const pa = await lerPressao();
+    if (pa.length) resumo.pa = pa[pa.length - 1];
+    if (onProg) onProg('atualizando passos/calorias…');
+    try { if (window.__saudeSync) await window.__saudeSync(90); } catch {}
+    if (window.__saudeRender) { try { window.__saudeRender(); } catch {} }
+    return resumo;
+  }
+  BLE.medirTudo = medirTudo;
 
   // ---- varredura de comandos (reconhecimento) ----
   let varrendo = false;
@@ -184,25 +246,21 @@
     const box = document.getElementById('ble-medir');
     if (!box) return;
     if (!suportado()) { box.innerHTML = ''; return; }
-    box.innerHTML = `<button id="ble-medir-btn" class="btn">❤️ Medir agora (relógio)</button> <span id="ble-medir-msg" class="sub"></span>`;
+    box.innerHTML = `<button id="ble-medir-btn" class="btn">🔄 Atualizar do relógio</button> <span id="ble-medir-msg" class="sub"></span>`;
     const btn = document.getElementById('ble-medir-btn');
     const msg = document.getElementById('ble-medir-msg');
     btn.onclick = async () => {
-      btn.disabled = true;
       const addr = BLE.addr();
+      if (!addr) { msg.textContent = 'pareie o relógio nos Ajustes primeiro'; return; }
+      btn.disabled = true;
       try {
-        msg.textContent = addr ? (BLE.conectado() ? 'medindo…' : 'conectando…') : 'pareie o relógio na seção BLE abaixo';
-        if (!addr) { btn.disabled = false; return; }
-        const r = await medir((hr) => { msg.textContent = `medindo… ${hr} bpm`; });
-        if (r.hr > 0 && typeof MacroDB !== 'undefined') {
-          const ts = new Date().toISOString();
-          await MacroDB.saveSaude({ tipo: 'batimentos', valor: r.hr, origem: 'relogio', ts });
-          if (r.spo2 > 0) await MacroDB.saveSaude({ tipo: 'spo2', valor: r.spo2, origem: 'relogio', ts });
-          msg.textContent = `FC ${r.hr} bpm${r.spo2 ? ' · SpO₂ ' + r.spo2 + '%' : ''} salva`;
-          if (window.__saudeRender) window.__saudeRender();
-        } else {
-          msg.textContent = 'não consegui ler (segure o braço parado e tente de novo)';
-        }
+        msg.textContent = BLE.conectado() ? 'atualizando…' : 'verificando conexão…';
+        const r = await BLE.medirTudo((m) => { msg.textContent = m; });
+        const partes = [];
+        if (r.fc) partes.push(`FC ${r.fc} bpm`);
+        if (r.spo2) partes.push(`SpO₂ ${r.spo2}%`);
+        if (r.pa) partes.push(`PA ${r.pa.valor}/${r.pa.valor2}`);
+        msg.textContent = partes.length ? partes.join(' · ') + ' · atualizado' : 'atualizado (sem novas leituras do relógio)';
       } catch (e) {
         msg.textContent = 'erro: ' + (e && e.message ? e.message : e);
       } finally {

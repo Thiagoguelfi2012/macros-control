@@ -529,6 +529,7 @@
   function init() {
     if (typeof MacroDB === 'undefined') return;
     window.__saudeRender = render;
+    window.__saudeSync = sincronizar; // usado pelo "Atualizar do relógio" (ble.js)
     montarFormManual();
     montarDetalhe();
     render();
