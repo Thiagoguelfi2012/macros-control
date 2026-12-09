@@ -136,10 +136,10 @@
     };
     subsData.push(cb);
     BLE.send(frame16(0x69, [1]));
-    // espera até ~30s, mas encerra antes se a FC já estabilizou
+    // espera até ~45s (a FC costuma travar só depois de ~25s), encerra antes se estabilizou
     let estavel = 0;
     let ultimo = 0;
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 45; i++) {
       await sleep(1000);
       if (hr > 0) {
         if (Math.abs(hr - ultimo) <= 1) estavel++;
@@ -154,49 +154,18 @@
   }
   BLE.medir = medir;
 
-  // ---- leitura de pressão (histórico 0x14): ts LE 4B + sistólica + diastólica ----
-  function lerPressao() {
-    return new Promise((res) => {
-      const regs = [];
-      let frames14 = 0; // quantos frames 0x14 o relógio devolveu (p/ diagnóstico)
-      const cb = (hex) => {
-        if (hex.length !== 32) return;
-        if ((parseInt(hex.slice(0, 2), 16) & 0x7f) !== 0x14) return;
-        frames14++;
-        const b = []; for (let i = 0; i < 32; i += 2) b.push(parseInt(hex.slice(i, i + 2), 16));
-        const p = b.slice(1, 15);
-        if (p.slice(0, 4).every((x) => x === 0xff)) return;
-        const sys = p[4], dia = p[5];
-        if (!sys || !dia) return;
-        const localSec = ((p[0]) | (p[1] << 8) | (p[2] << 16) | (p[3] << 24)) >>> 0;
-        const dt = new Date((localSec + new Date().getTimezoneOffset() * 60) * 1000);
-        const reg = { tipo: 'pressao', valor: sys, valor2: dia, ts: isFinite(dt) ? dt.toISOString() : new Date().toISOString(), origem: 'relogio' };
-        regs.push(reg);
-        if (typeof MacroDB !== 'undefined') { try { MacroDB.saveSaude(reg); } catch {} }
-      };
-      subsData.push(cb);
-      // tenta variantes do pedido (payload vazio e com flag) p/ dar chance de resposta
-      try { BLE.send(frame16(0x14, [], false)); } catch {}
-      setTimeout(() => { try { BLE.send(frame16(0x14, [1], false)); } catch {} }, 700);
-      setTimeout(() => { BLE.off(subsData, cb); res({ regs, frames14 }); }, 4000);
-    });
-  }
-  BLE.lerPressao = lerPressao;
-
-  // ---- "Atualizar tudo": FC/SpO2 + pressão + sincroniza passos/calorias ----
+  // ---- "Atualizar tudo": FC do relógio + sincroniza o resto do Health Connect ----
+  // SpO2 e pressão NÃO saem do relógio (são calculados pelo app QWatch a partir do
+  // PPG cru); eles vêm do Health Connect (se o QWatch gravar lá) ou à mão.
   async function medirTudo(onProg) {
     await BLE.ensureConnected();
     const resumo = {};
-    if (onProg) onProg('medindo FC/SpO₂…');
+    if (onProg) onProg('medindo batimentos… (fique parado ~40s)');
     const r = await medir((hr) => onProg && onProg(`FC ${hr} bpm…`));
     const ts = new Date().toISOString();
     if (r.hr > 0 && typeof MacroDB !== 'undefined') { await MacroDB.saveSaude({ tipo: 'batimentos', valor: r.hr, origem: 'relogio', ts }); resumo.fc = r.hr; }
     if (r.spo2 > 0 && typeof MacroDB !== 'undefined') { await MacroDB.saveSaude({ tipo: 'spo2', valor: r.spo2, origem: 'relogio', ts }); resumo.spo2 = r.spo2; }
-    if (onProg) onProg('lendo pressão…');
-    const pa = await lerPressao();
-    resumo.paFrames = pa.frames14;
-    if (pa.regs.length) resumo.pa = pa.regs[pa.regs.length - 1];
-    if (onProg) onProg('atualizando passos/calorias…');
+    if (onProg) onProg('sincronizando passos/calorias/SpO₂/pressão…');
     try { if (window.__saudeSync) await window.__saudeSync(90); } catch {}
     if (window.__saudeRender) { try { window.__saudeRender(); } catch {} }
     return resumo;
@@ -277,10 +246,7 @@
         const partes = [];
         if (r.fc) partes.push(`FC ${r.fc} bpm`);
         if (r.spo2) partes.push(`SpO₂ ${r.spo2}%`);
-        if (r.pa) partes.push(`PA ${r.pa.valor}/${r.pa.valor2}`);
-        else if (!r.paFrames) partes.push('pressão: relógio não enviou histórico (meça no QWatch antes)');
-        else partes.push('pressão: respondeu mas sem registro válido');
-        msg.textContent = (partes.length ? partes.join(' · ') : 'sem leituras') + ' · ok';
+        msg.textContent = (partes.length ? partes.join(' · ') + ' · ' : '') + 'atualizado (SpO₂/pressão vêm do Health Connect)';
       } catch (e) {
         msg.textContent = 'erro: ' + (e && e.message ? e.message : e);
       } finally {
