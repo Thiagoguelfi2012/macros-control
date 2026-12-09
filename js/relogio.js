@@ -17,11 +17,11 @@
   const pad = (n) => String(n).padStart(2, '0');
   const $ = (id) => document.getElementById(id);
 
-  const VIBRA_PADRAO = 0x10; // chave de vibração confirmada no QWatch Pro (h59)
+  const VIBRA_PADRAO = 0x50; // vibração CONTÍNUA confirmada no QWatch Pro (para só no botão físico)
   const frameVibra = () => (window.BLE && BLE.frame16 ? BLE.frame16(VIBRA_PADRAO, [], false) : '');
   const getCmd = () => localStorage.getItem('relogioVibraCmd') || frameVibra();
   const setCmd = (hex) => localStorage.setItem('relogioVibraCmd', hex);
-  const getModo = () => localStorage.getItem('relogioVibraModo') || 'pulso'; // 'pulso' | 'continuo'
+  const getModo = () => localStorage.getItem('relogioVibraModo') || 'continuo'; // 'pulso' | 'continuo'
   const setModo = (m) => localStorage.setItem('relogioVibraModo', m);
   const getAlarmes = () => { try { return JSON.parse(localStorage.getItem('relogioAlarmes') || '[]'); } catch { return []; } };
   const setAlarmes = (a) => localStorage.setItem('relogioAlarmes', JSON.stringify(a));
@@ -151,11 +151,12 @@
     pararVibracao();
     const bater = () => { ultimoVibEnvio = Date.now(); try { BLE.send(cmd); logRel('>', cmd + ' ·vibra'); } catch {} };
     bater();
-    // contínuo: envia 1x e o relógio vibra até o botão físico. pulso: reenvia a cada 5s.
-    if (getModo() !== 'continuo') vibraTimer = setInterval(bater, 5000);
-    const w = $('rel-parar-wrap'); if (w) w.hidden = false;
-    const t = $('rel-parar-txt');
-    if (t) t.textContent = (rotulo || 'vibrando') + (getModo() === 'continuo' ? ' — para no botão do relógio' : ' — repete a cada 5s');
+    // contínuo: envia 1x e o relógio vibra até o botão físico (sem "Parar").
+    // pulso: reenvia a cada 5s e mostra o botão "Parar".
+    const continuo = getModo() === 'continuo';
+    if (!continuo) vibraTimer = setInterval(bater, 5000);
+    const w = $('rel-parar-wrap'); if (w) w.hidden = continuo;
+    const t = $('rel-parar-txt'); if (t) t.textContent = (rotulo || 'vibrando') + ' — repete a cada 5s';
     return true;
   }
 
@@ -247,7 +248,7 @@
       <p class="sub" style="margin-top:4px"><span id="rel-cmd-info"></span>
         <button class="btn-link" id="rel-redescobrir">redescobrir</button></p>
       <div id="rel-desc">
-        <p class="sub">Já vem configurado (0x10, pulso). Para achar um comando que <b>vibra contínuo</b> até o botão, toque <b>Descobrir</b>: ele varre as <b>128 chaves</b> (0x00–0x7F). Quando vibrar, toque <b>“Senti!”</b>, ajuste com ◀ ▶ se preciso e confirme se é <b>contínuo</b> ou <b>pulso</b>.</p>
+        <p class="sub">Já vem configurado (0x50, contínuo — para no botão do relógio). Se quiser trocar, toque <b>Descobrir</b>: varre as <b>128 chaves</b> (0x00–0x7F). Quando vibrar, toque <b>“Senti!”</b>, ajuste com ◀ ▶ e confirme <b>contínuo</b> ou <b>pulso</b>.</p>
         <div class="settings-row" style="flex-wrap:wrap;gap:6px">
           <button class="btn btn-primary" id="rel-desc-start">▶ Descobrir (128)</button>
           <button class="btn" id="rel-desc-pausar">⏸ Senti!</button>
@@ -305,7 +306,9 @@
       const m = $('rel-achar-msg');
       if (m) m.textContent = 'vibrando…';
       const ok = await vibrarRepetir('Achar relógio');
-      if (m) m.textContent = ok ? 'vibrando a cada 5s — toque “Parar” ou o botão do relógio' : 'conecte o relógio primeiro';
+      if (m) m.textContent = ok
+        ? (getModo() === 'continuo' ? 'vibrando — aperte o botão do relógio p/ parar' : 'vibrando a cada 5s — toque “Parar” ou o botão')
+        : 'conecte o relógio primeiro';
     };
     $('rel-parar').onclick = () => { pararVibracao(); const m = $('rel-achar-msg'); if (m) m.textContent = 'parado'; };
     $('rel-redescobrir').onclick = () => descobrirAuto();
