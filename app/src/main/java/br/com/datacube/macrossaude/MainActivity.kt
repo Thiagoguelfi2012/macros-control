@@ -30,10 +30,12 @@ import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.metadata.DataOrigin
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.LocalDate
+import kotlin.reflect.KClass
 import java.time.LocalDateTime
 import java.time.Period
 import java.time.ZoneId
@@ -318,25 +320,46 @@ class MainActivity : AppCompatActivity() {
         return o
     }
 
+    // Lê TODAS as páginas (ascendingOrder + pageToken). Sem isso, só vinha a 1ª
+    // página (1000 registros, mais antigos primeiro) e as leituras recentes do dia
+    // ficavam de fora — por isso o card de batimentos ficava desatualizado.
+    private suspend fun <T : Record> todos(
+        client: HealthConnectClient,
+        tipo: KClass<T>,
+        range: TimeRangeFilter,
+        origins: Set<DataOrigin>
+    ): List<T> {
+        val acc = ArrayList<T>()
+        var token: String? = null
+        var paginas = 0
+        do {
+            val resp = client.readRecords(ReadRecordsRequest(tipo, range, origins, true, 5000, token))
+            acc.addAll(resp.records)
+            token = resp.pageToken
+            paginas++
+        } while (token != null && paginas < 20)
+        return acc
+    }
+
     private suspend fun lerTipo(client: HealthConnectClient, t: String, range: TimeRangeFilter, out: JSONArray, origins: Set<DataOrigin>) {
         when (t) {
-            "passos" -> client.readRecords(ReadRecordsRequest(StepsRecord::class, range, origins)).records
+            "passos" -> todos(client, StepsRecord::class, range, origins)
                 .forEach { out.put(reg("passos", it.endTime, it.count.toDouble(), null)) }
-            "calorias" -> client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range, origins)).records
+            "calorias" -> todos(client, TotalCaloriesBurnedRecord::class, range, origins)
                 .forEach { out.put(reg("calorias", it.endTime, it.energy.inKilocalories, null)) }
-            "distancia" -> client.readRecords(ReadRecordsRequest(DistanceRecord::class, range, origins)).records
+            "distancia" -> todos(client, DistanceRecord::class, range, origins)
                 .forEach { out.put(reg("distancia", it.endTime, it.distance.inMeters, null)) }
-            "pressao" -> client.readRecords(ReadRecordsRequest(BloodPressureRecord::class, range, origins)).records
+            "pressao" -> todos(client, BloodPressureRecord::class, range, origins)
                 .forEach { out.put(reg("pressao", it.time, it.systolic.inMillimetersOfMercury, it.diastolic.inMillimetersOfMercury)) }
-            "spo2" -> client.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class, range, origins)).records
+            "spo2" -> todos(client, OxygenSaturationRecord::class, range, origins)
                 .forEach { out.put(reg("spo2", it.time, it.percentage.value, null)) }
-            "temperatura" -> client.readRecords(ReadRecordsRequest(BodyTemperatureRecord::class, range, origins)).records
+            "temperatura" -> todos(client, BodyTemperatureRecord::class, range, origins)
                 .forEach { out.put(reg("temperatura", it.time, it.temperature.inCelsius, null)) }
-            "batimentos_repouso" -> client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, range, origins)).records
+            "batimentos_repouso" -> todos(client, RestingHeartRateRecord::class, range, origins)
                 .forEach { out.put(reg("batimentos_repouso", it.time, it.beatsPerMinute.toDouble(), null)) }
-            "batimentos" -> client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, origins)).records
+            "batimentos" -> todos(client, HeartRateRecord::class, range, origins)
                 .forEach { r -> r.samples.forEach { s -> out.put(reg("batimentos", s.time, s.beatsPerMinute.toDouble(), null)) } }
-            "sono" -> client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range, origins)).records
+            "sono" -> todos(client, SleepSessionRecord::class, range, origins)
                 .forEach { out.put(reg("sono", it.endTime, Duration.between(it.startTime, it.endTime).toMinutes().toDouble(), null)) }
         }
     }
