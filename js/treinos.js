@@ -203,10 +203,16 @@
   const assistidaDe = (e) =>
     e.cargaAssistida ?? !!(BIBLIOTECA().find((x) => x.id === e.exercicioId) || {}).assistida;
 
-  const rotuloCampoCarga = (e) =>
-    e.cargaAssistida
-      ? 'Assistência (kg)'
-      : ({ seg: 'Tempo (seg)', min: 'Tempo (min)', nivel: 'Nível' })[e.unidadeCarga] || 'Carga (kg)';
+  const ePesoCorporal = (e) =>
+    (e.equipamento || (BIBLIOTECA().find((x) => x.id === e.exercicioId) || {}).equipamento) === 'Peso corporal';
+  const rotuloCampoCarga = (e) => {
+    if (e.cargaAssistida) return 'Assistência (kg)';
+    const porUnidade = ({ seg: 'Tempo (seg)', min: 'Tempo (min)', nivel: 'Nível' })[e.unidadeCarga];
+    if (porUnidade) return porUnidade;
+    // peso corporal sem assistência: a carga é o lastro (peso adicional); 0 = só o corpo
+    if (ePesoCorporal(e)) return 'Lastro (kg)';
+    return 'Carga (kg)';
+  };
   const rotuloSerie = (e) => {
     const faixa = e.repMin === e.repMax ? `${e.repMin}` : `${e.repMin}-${e.repMax}`;
     const un = e.unidadeRep && e.unidadeRep !== 'rep' ? ` ${UNIDADES[e.unidadeRep]}` : '';
@@ -816,7 +822,8 @@
             const parada = it.carga != null ? cargaParada(it.exercicioId, execucao.id) : null;
             if (!parada) return '';
             const sugestao = proximoPasso(parada.carga, it.unidadeCarga || 'kg', it.cargaAssistida);
-            const travado = `${it.cargaAssistida ? 'Mesma assistência' : 'Mesma carga'} nos últimos <b>${parada.repeticoes}</b> registros.`;
+            const lastro = !it.cargaAssistida && ePesoCorporal(it);
+            const travado = `${it.cargaAssistida ? 'Mesma assistência' : lastro ? 'Mesmo lastro' : 'Mesma carga'} nos últimos <b>${parada.repeticoes}</b> registros.`;
             // sobrando repetição na reserva, o caminho é chegar mais perto da
             // falha antes de mexer no peso: o estímulo está faltando ali, não na carga
             if (parada.rir != null && parada.rir >= 3)
@@ -824,7 +831,7 @@
                 <span>${travado} Mas você parou com <b>${fmt(parada.rir)}</b> repetições na reserva — dá para puxar mais na mesma carga antes de subir.</span>
               </div>`;
             return `<div class="exec-dica">
-              <span>${travado} Que tal tentar ${comCarga(it, sugestao)}${it.cargaAssistida ? ' de contrapeso' : ''}?</span>
+              <span>${travado} Que tal tentar ${comCarga(it, sugestao)}${it.cargaAssistida ? ' de contrapeso' : lastro ? ' de lastro' : ''}?</span>
               <button class="btn ex-subir" type="button" data-valor="${sugestao}">Usar ${fmt(sugestao)}</button>
             </div>`;
           })()}
