@@ -26,8 +26,8 @@
     .saude-linha-v { font-weight: 600; min-width: 92px; }
     .saude-linha-dt { font-size: 12.5px; color: var(--muted); flex: 1; }
     .saude-del { font-size: 12.5px; }
-    #saude-grafico-wrap { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 18px; }
-    #saude-grafico { max-height: 200px; }
+    #saude-grafico-wrap, #saude-grafico-peso-wrap { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 18px; }
+    #saude-grafico, #saude-grafico-peso { max-height: 200px; }
     .saude-sec-tit { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 18px 0 8px; }
     .ble-medir { margin: 4px 0 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .ble-medir:empty { display: none; }
@@ -87,6 +87,13 @@
     <div id="saude-grafico-wrap" hidden>
       <div class="saude-card-top"><span class="saude-ic">👟</span> Passos — últimos 7 dias</div>
       <canvas id="saude-grafico"></canvas>
+    </div>
+
+    <div id="saude-grafico-peso-wrap" hidden>
+      <div class="saude-card-top"><span class="saude-ic">⚖️</span> Peso — <span id="peso-graf-titulo">últimos 30 dias</span>
+        <span id="peso-graf-media" class="sub" style="float:right"></span>
+      </div>
+      <canvas id="saude-grafico-peso"></canvas>
     </div>
 
     <!-- ---- Registrar à mão ---- -->
@@ -152,7 +159,7 @@
   <script src="js/sync.js?v=bc4146c6"></script>
   <script src="js/login-gate.js?v=85c88240"></script>
   <script src="js/bridge.js?v=5825532d"></script>
-  <script src="js/saude.js?v=650d0448"></script>
+  <script src="js/saude.js?v=7345fa31"></script>
   <script src="js/ble.js?v=d9652c70"></script>
   <script src="js/watch-native.js?v=9c5199d4"></script>
   <script src="js/agua-aviso.js?v=e9d2f26a"></script>

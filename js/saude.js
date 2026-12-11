@@ -18,6 +18,7 @@
     calorias: { nome: 'Calorias', un: 'kcal', icone: '🔥', modo: 'cumulativo', dec: 0 },
     distancia: { nome: 'Distância', un: 'km', icone: '📏', modo: 'cumulativo', fator: 0.001, dec: 2 },
     sono: { nome: 'Sono', un: 'h', icone: '🛏️', modo: 'sessao', fator: 1 / 60, dec: 1 },
+    peso: { nome: 'Peso', un: 'kg', icone: '⚖️', modo: 'media', dec: 1 }, // card mostra média de 7 dias
     temperatura: { nome: 'Temperatura', un: '°C', icone: '🌡️', modo: 'instantaneo', dec: 1 },
   };
   const ORDEM = Object.keys(TIPOS);
@@ -190,7 +191,7 @@
     for (const r of todos) (porTipo[r.tipo] = porTipo[r.tipo] || []).push(r);
 
     const hoje = diaDe(Date.now());
-    const SEMPRE = new Set(['pressao', 'spo2']); // cards exibidos mesmo sem leitura ainda
+    const SEMPRE = new Set(['pressao', 'spo2', 'peso']); // cards exibidos mesmo sem leitura ainda
     let algum = false;
     for (const tipo of ORDEM) {
       const lista = porTipo[tipo];
@@ -210,14 +211,25 @@
       }
       algum = true;
       let r = lista[lista.length - 1]; // getSaude vem ordenado por ts
+      let legenda = quando(r.ts);
       // cumulativos (passos/calorias/distância): sempre o total de HOJE (0 se ainda não houver),
       // senão depois da meia-noite o card fica preso no valor de ontem.
       if (t.modo === 'cumulativo') {
         const hojeReg = lista.find((x) => diaDe(x.ts) === hoje);
         r = hojeReg || { ts: hoje + 'T12:00:00', valor: 0 };
+        legenda = 'hoje';
+      } else if (t.modo === 'media') {
+        // card mostra a MÉDIA dos últimos 7 dias (p/ comparar média semanal)
+        const corte = Date.now() - 7 * 86400000;
+        const recs = lista.filter((x) => new Date(x.ts).getTime() >= corte);
+        if (recs.length) {
+          r = { ts: new Date().toISOString(), valor: recs.reduce((s, x) => s + Number(x.valor), 0) / recs.length };
+          legenda = `média 7d · ${recs.length} leitura${recs.length > 1 ? 's' : ''}`;
+        } else {
+          legenda = 'último · ' + quando(r.ts);
+        }
       }
       const valorTxt = valorExibicao(tipo, r.valor, r.valor2);
-      const legenda = t.modo === 'cumulativo' ? 'hoje' : quando(r.ts);
       const card = el('div', 'saude-card clicavel');
       card.innerHTML = `
         <div class="saude-card-top"><span class="saude-ic">${t.icone}</span>${t.nome}</div>
@@ -266,6 +278,7 @@
   }
 
   let chart;
+  let chartPeso = null;
   function renderGrafico(todos) {
     const cv = $('#saude-grafico');
     if (!cv || typeof Chart === 'undefined') return;
@@ -294,12 +307,52 @@
     });
   }
 
+  function renderGraficoPeso(todos) {
+    const cv = $('#saude-grafico-peso');
+    const wrap = $('#saude-grafico-peso-wrap');
+    if (!cv || typeof Chart === 'undefined') return;
+    // média de peso por dia nos últimos 30 dias
+    const dias = [];
+    for (let i = 29; i >= 0; i--) dias.push(diaLocal(new Date(Date.now() - i * 86400000)));
+    const porDia = {};
+    for (const r of todos) {
+      if (r.tipo !== 'peso') continue;
+      const d = diaDe(r.ts);
+      (porDia[d] = porDia[d] || []).push(Number(r.valor));
+    }
+    const dados = dias.map((d) => {
+      const arr = porDia[d];
+      return arr && arr.length ? arr.reduce((s, x) => s + x, 0) / arr.length : null;
+    });
+    const temDados = dados.some((x) => x != null);
+    if (wrap) wrap.hidden = !temDados;
+    if (!temDados) { if (chartPeso) { chartPeso.destroy(); chartPeso = null; } return; }
+    const validos = dados.filter((x) => x != null);
+    const media = validos.reduce((s, x) => s + x, 0) / validos.length;
+    const medEl = $('#peso-graf-media'); if (medEl) medEl.textContent = 'média ' + media.toFixed(1) + ' kg';
+    const labels = dias.map((d) => labelDia(d, { day: '2-digit', month: '2-digit' }));
+    const css = getComputedStyle(document.body);
+    const muted = css.getPropertyValue('--muted').trim() || '#888';
+    const grid = css.getPropertyValue('--grid').trim() || '#ddd';
+    const accent = css.getPropertyValue('--accent').trim() || '#3987e5';
+    if (chartPeso) chartPeso.destroy();
+    chartPeso = new Chart(cv.getContext('2d'), {
+      type: 'line',
+      data: { labels, datasets: [{ label: 'Peso', data: dados, borderColor: accent, backgroundColor: 'transparent', tension: 0.3, spanGaps: true, pointRadius: 2 }] },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: { x: { ticks: { color: muted, maxTicksLimit: 8 }, grid: { color: grid } }, y: { ticks: { color: muted }, grid: { color: grid } } },
+      },
+    });
+  }
+
   async function render() {
     const todos = await MacroDB.getSaude();
     renderPainel();
     renderCards(todos);
     renderHistorico(todos);
     renderGrafico(todos);
+    renderGraficoPeso(todos);
   }
 
   // ---- detalhe de uma métrica (ao tocar num card) ----
