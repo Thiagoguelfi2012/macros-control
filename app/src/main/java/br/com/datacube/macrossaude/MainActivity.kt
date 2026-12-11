@@ -29,6 +29,7 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
@@ -79,7 +80,8 @@ class MainActivity : AppCompatActivity() {
         HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(DistanceRecord::class),
         HealthPermission.getReadPermission(BodyTemperatureRecord::class),
-        HealthPermission.getReadPermission(SleepSessionRecord::class)
+        HealthPermission.getReadPermission(SleepSessionRecord::class),
+        HealthPermission.getReadPermission(WeightRecord::class)
     )
 
     private var pendingPermReq = ""
@@ -361,6 +363,8 @@ class MainActivity : AppCompatActivity() {
                 .forEach { r -> r.samples.forEach { s -> out.put(reg("batimentos", s.time, s.beatsPerMinute.toDouble(), null)) } }
             "sono" -> todos(client, SleepSessionRecord::class, range, origins)
                 .forEach { out.put(reg("sono", it.endTime, Duration.between(it.startTime, it.endTime).toMinutes().toDouble(), null)) }
+            "peso" -> todos(client, WeightRecord::class, range, origins)
+                .forEach { out.put(reg("peso", it.time, it.weight.inKilograms, null)) }
         }
     }
 
