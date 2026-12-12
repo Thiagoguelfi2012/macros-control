@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.webkit.JavascriptInterface
+import android.webkit.JsResult
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.ActivityResultLauncher
@@ -278,6 +280,27 @@ class MainActivity : AppCompatActivity() {
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
         webView.webViewClient = WebViewClient()
+        // Sem um WebChromeClient, window.confirm()/alert() não mostram diálogo no
+        // WebView e confirm() retorna false — quebrando botões como "Descartar".
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                AlertDialog.Builder(this@MainActivity)
+                    .setMessage(message)
+                    .setCancelable(false)
+                    .setPositiveButton("OK") { _, _ -> result?.confirm() }
+                    .show()
+                return true
+            }
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                AlertDialog.Builder(this@MainActivity)
+                    .setMessage(message)
+                    .setCancelable(false)
+                    .setPositiveButton("OK") { _, _ -> result?.confirm() }
+                    .setNegativeButton("Cancelar") { _, _ -> result?.cancel() }
+                    .show()
+                return true
+            }
+        }
         webView.addJavascriptInterface(Bridge(), "AndroidHealth")
         webView.addJavascriptInterface(BleBridge(), "AndroidBle")
         webView.addJavascriptInterface(WatchBridge(), "AndroidWatch")
