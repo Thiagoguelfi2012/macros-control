@@ -437,7 +437,26 @@
     const diasCal = Object.keys(calPorDia);
     const googleAvg = diasCal.length ? diasCal.reduce((s, d) => s + calPorDia[d], 0) / diasCal.length : null;
 
-    // TDEE pela balança
+    // contribuição dos treinos registrados (kcal/dia médio no período) — MET×peso×horas
+    const MET_TREINO = 5.0;
+    const pesosAll = todos.filter((r) => r.tipo === 'peso');
+    const pesoRef = pesosAll.length
+      ? Number(pesosAll.reduce((a, b) => (new Date(a.ts) > new Date(b.ts) ? a : b)).valor)
+      : 70;
+    let treinoKcalDia = 0;
+    try {
+      const sessoes = await MacroDB.getSessoes();
+      let somaK = 0;
+      for (const s of sessoes || []) {
+        if (!s || !s.fimTs || s.emAndamento || !(Number(s.duracaoSeg) > 0)) continue;
+        if (new Date(s.ts).getTime() < iniMs || diaDe(s.ts) === hoje) continue;
+        somaK += MET_TREINO * pesoRef * (Number(s.duracaoSeg) / 3600);
+      }
+      treinoKcalDia = somaK / JAN;
+    } catch {}
+    const temTreino = treinoKcalDia > 5;
+
+    // TDEE pela balança (já inclui os treinos, pois eles afetam a variação de peso)
     let tdeeBal = null;
     if (avgIntake != null && diasIntake.length >= 7 && slope != null) tdeeBal = avgIntake - slope * 7700;
 
@@ -452,16 +471,20 @@
       const tend = Math.abs(porSemana) < 0.05 ? 'peso estável' : `peso ${kg(porSemana)} kg/sem`;
       elDet.innerHTML =
         `Comendo ~<b>${nf(avgIntake)}</b> kcal/dia e com ${tend}.` +
+        (temTreino ? ` Já inclui seus treinos (~<b>${nf(treinoKcalDia)}</b> kcal/dia).` : '') +
         (googleAvg != null ? `<br>Google (média, mesmo período): <b>${nf(googleAvg)}</b> kcal/dia.` : '');
     } else if (googleAvg != null) {
-      elVal.textContent = nf(googleAvg);
-      elSub.textContent = `base do Google · média ${JAN} dias`;
+      // ainda sem dados p/ a balança: usa a base do Google + os treinos (o Google
+      // subconta a musculação), deixando a contribuição do treino explícita.
+      const base = googleAvg + treinoKcalDia;
+      elVal.textContent = nf(base);
+      elSub.textContent = temTreino ? `base Google + treinos · ${JAN} dias` : `base do Google · média ${JAN} dias`;
       const falta = [];
       if (diasIntake.length < 7) falta.push('registrar comida');
       if (slope == null) falta.push('pesar');
-      elDet.innerHTML = falta.length
-        ? `Para calibrar pela balança (mais preciso), ${falta.join(' e ')} por ~2 semanas.`
-        : '';
+      elDet.innerHTML =
+        (temTreino ? `Google <b>${nf(googleAvg)}</b> + treinos ~<b>${nf(treinoKcalDia)}</b>/dia. ` : '') +
+        (falta.length ? `Para calibrar pela balança (mais preciso), ${falta.join(' e ')} por ~2 semanas.` : '');
     }
   }
 
