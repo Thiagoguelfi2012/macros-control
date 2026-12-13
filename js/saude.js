@@ -346,6 +346,94 @@
     });
   }
 
+  // TDEE real: cruza a tendência de peso (balança) com a ingestão registrada.
+  // TDEE = média ingerida − variação de peso (1 kg ≈ 7700 kcal). Mostra o gasto
+  // médio do Google ao lado como base de comparação.
+  async function renderTDEE(todos) {
+    const wrap = $('#saude-tdee-wrap');
+    if (!wrap) return;
+    const JAN = 14;
+    const agora = Date.now();
+    const iniMs = agora - JAN * 86400000;
+    const hoje = diaDe(new Date(agora).toISOString());
+
+    // ingestão por dia (exclui hoje, que é parcial)
+    const intakePorDia = {};
+    try {
+      const entries = await MacroDB.getEntriesBetween(new Date(iniMs).toISOString(), new Date(agora).toISOString());
+      for (const e of entries) {
+        const d = diaDe(e.ts);
+        if (d === hoje) continue;
+        intakePorDia[d] = (intakePorDia[d] || 0) + (Number(e.kcal) || 0);
+      }
+    } catch {}
+    const diasIntake = Object.keys(intakePorDia);
+    const avgIntake = diasIntake.length ? diasIntake.reduce((s, d) => s + intakePorDia[d], 0) / diasIntake.length : null;
+
+    // peso: média diária -> regressão linear (kg/dia)
+    const pesoPorDia = {};
+    for (const r of todos) {
+      if (r.tipo !== 'peso') continue;
+      if (new Date(r.ts).getTime() < iniMs) continue;
+      const d = diaDe(r.ts);
+      (pesoPorDia[d] = pesoPorDia[d] || []).push(Number(r.valor));
+    }
+    const pts = Object.keys(pesoPorDia)
+      .map((d) => ({
+        x: Math.round((new Date(d + 'T12:00:00').getTime() - iniMs) / 86400000),
+        y: pesoPorDia[d].reduce((s, v) => s + v, 0) / pesoPorDia[d].length,
+      }))
+      .sort((a, b) => a.x - b.x);
+    let slope = null; // kg/dia
+    if (pts.length >= 3 && pts[pts.length - 1].x - pts[0].x >= 7) {
+      const n = pts.length;
+      const mx = pts.reduce((s, p) => s + p.x, 0) / n;
+      const my = pts.reduce((s, p) => s + p.y, 0) / n;
+      let num = 0, den = 0;
+      for (const p of pts) { num += (p.x - mx) * (p.y - my); den += (p.x - mx) ** 2; }
+      slope = den ? num / den : 0;
+    }
+
+    // Google: gasto total médio/dia (exclui hoje)
+    const calPorDia = {};
+    for (const r of todos) {
+      if (r.tipo !== 'calorias') continue;
+      if (new Date(r.ts).getTime() < iniMs) continue;
+      const d = diaDe(r.ts);
+      if (d === hoje) continue;
+      calPorDia[d] = Number(r.valor);
+    }
+    const diasCal = Object.keys(calPorDia);
+    const googleAvg = diasCal.length ? diasCal.reduce((s, d) => s + calPorDia[d], 0) / diasCal.length : null;
+
+    // TDEE pela balança
+    let tdeeBal = null;
+    if (avgIntake != null && diasIntake.length >= 7 && slope != null) tdeeBal = avgIntake - slope * 7700;
+
+    wrap.hidden = !(tdeeBal != null || googleAvg != null);
+    const elVal = $('#tdee-valor'), elSub = $('#tdee-sub'), elDet = $('#tdee-detalhe');
+    const nf = (v) => Math.round(v).toLocaleString('pt-BR');
+    const kg = (v) => (v >= 0 ? '+' : '') + v.toFixed(2).replace('.', ',');
+    if (tdeeBal != null) {
+      elVal.textContent = nf(tdeeBal);
+      elSub.textContent = `pela balança · últimos ${JAN} dias`;
+      const porSemana = slope * 7;
+      const tend = Math.abs(porSemana) < 0.05 ? 'peso estável' : `peso ${kg(porSemana)} kg/sem`;
+      elDet.innerHTML =
+        `Comendo ~<b>${nf(avgIntake)}</b> kcal/dia e com ${tend}.` +
+        (googleAvg != null ? `<br>Google (média, mesmo período): <b>${nf(googleAvg)}</b> kcal/dia.` : '');
+    } else if (googleAvg != null) {
+      elVal.textContent = nf(googleAvg);
+      elSub.textContent = `base do Google · média ${JAN} dias`;
+      const falta = [];
+      if (diasIntake.length < 7) falta.push('registrar comida');
+      if (slope == null) falta.push('pesar');
+      elDet.innerHTML = falta.length
+        ? `Para calibrar pela balança (mais preciso), ${falta.join(' e ')} por ~2 semanas.`
+        : '';
+    }
+  }
+
   async function render() {
     const todos = await MacroDB.getSaude();
     renderPainel();
@@ -353,6 +441,7 @@
     renderHistorico(todos);
     renderGrafico(todos);
     renderGraficoPeso(todos);
+    renderTDEE(todos);
   }
 
   // ---- detalhe de uma métrica (ao tocar num card) ----

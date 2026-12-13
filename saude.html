@@ -28,6 +28,10 @@
     .saude-del { font-size: 12.5px; }
     #saude-grafico-wrap, #saude-grafico-peso-wrap { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 18px; }
     #saude-grafico, #saude-grafico-peso { max-height: 200px; }
+    .tdee-card { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 18px; }
+    .tdee-num { font-size: 32px; font-weight: 700; margin: 4px 0 2px; line-height: 1.1; }
+    .tdee-un { font-size: 14px; color: var(--muted); font-weight: 400; }
+    .tdee-detalhe { margin-top: 8px; font-size: 13px; color: var(--muted); line-height: 1.6; }
     .saude-sec-tit { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 18px 0 8px; }
     .ble-medir { margin: 4px 0 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .ble-medir:empty { display: none; }
@@ -82,6 +86,13 @@
 
     <div class="saude-cards" id="saude-cards">
       <p class="loading">Carregando…</p>
+    </div>
+
+    <div id="saude-tdee-wrap" class="tdee-card" hidden>
+      <div class="saude-card-top"><span class="saude-ic">🔥</span> Gasto estimado (TDEE)</div>
+      <div class="tdee-num"><span id="tdee-valor">—</span> <span class="tdee-un">kcal/dia</span></div>
+      <div id="tdee-sub" class="sub"></div>
+      <div id="tdee-detalhe" class="tdee-detalhe"></div>
     </div>
 
     <div id="saude-grafico-wrap" hidden>
@@ -159,7 +170,7 @@
   <script src="js/sync.js?v=bc4146c6"></script>
   <script src="js/login-gate.js?v=85c88240"></script>
   <script src="js/bridge.js?v=5825532d"></script>
-  <script src="js/saude.js?v=7345fa31"></script>
+  <script src="js/saude.js?v=3a395c5a"></script>
   <script src="js/ble.js?v=d9652c70"></script>
   <script src="js/watch-native.js?v=9c5199d4"></script>
   <script src="js/agua-aviso.js?v=e9d2f26a"></script>
