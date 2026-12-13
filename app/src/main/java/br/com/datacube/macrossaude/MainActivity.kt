@@ -25,6 +25,8 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.BodyTemperatureRecord
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
@@ -33,6 +35,8 @@ import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.DataOrigin
+import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -85,6 +89,13 @@ class MainActivity : AppCompatActivity() {
         HealthPermission.getReadPermission(SleepSessionRecord::class),
         HealthPermission.getReadPermission(WeightRecord::class)
     )
+
+    // escrita: enviar os treinos para o Health Connect (aparecem no Google Fit)
+    private val permsEscrita: Set<String> = setOf(
+        HealthPermission.getWritePermission(ExerciseSessionRecord::class),
+        HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class)
+    )
+    private val permsTodas: Set<String> = permsLeitura + permsEscrita
 
     private var pendingPermReq = ""
     private val permLauncher: ActivityResultLauncher<Set<String>> =
@@ -433,7 +444,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun requestPermissions(reqId: String) {
             pendingPermReq = reqId
-            runOnUiThread { permLauncher.launch(permsLeitura) }
+            runOnUiThread { permLauncher.launch(permsTodas) }
         }
 
         @JavascriptInterface
@@ -473,6 +484,53 @@ class MainActivity : AppCompatActivity() {
                     out.put(err)
                 }
                 resolve(reqId, out.toString())
+            }
+        }
+
+        // Escreve os treinos no Health Connect (sessão de exercício + calorias
+        // ativas), para aparecerem no Google Fit. clientRecordId evita duplicar
+        // em reenvios: o mesmo treino atualiza o registro em vez de criar outro.
+        @JavascriptInterface
+        fun escreverTreinos(reqId: String, json: String) {
+            scope.launch {
+                try {
+                    val client = HealthConnectClient.getOrCreate(this@MainActivity)
+                    val arr = JSONArray(json)
+                    val registros = ArrayList<androidx.health.connect.client.records.Record>()
+                    val zi = java.time.ZoneId.systemDefault()
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val ini = Instant.parse(o.getString("inicio"))
+                        val fim = Instant.parse(o.getString("fim"))
+                        if (!fim.isAfter(ini)) continue
+                        val offIni = zi.rules.getOffset(ini)
+                        val offFim = zi.rules.getOffset(fim)
+                        val sid = o.optString("id", i.toString())
+                        val titulo = o.optString("titulo", "Treino")
+                        registros.add(
+                            ExerciseSessionRecord(
+                                startTime = ini, startZoneOffset = offIni,
+                                endTime = fim, endZoneOffset = offFim,
+                                exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+                                title = titulo,
+                                metadata = Metadata(clientRecordId = "treino-$sid")
+                            )
+                        )
+                        val kcal = o.optDouble("kcal", 0.0)
+                        if (kcal > 0) registros.add(
+                            ActiveCaloriesBurnedRecord(
+                                startTime = ini, startZoneOffset = offIni,
+                                endTime = fim, endZoneOffset = offFim,
+                                energy = Energy.kilocalories(kcal),
+                                metadata = Metadata(clientRecordId = "treino-cal-$sid")
+                            )
+                        )
+                    }
+                    if (registros.isNotEmpty()) withContext(Dispatchers.IO) { client.insertRecords(registros) }
+                    resolve(reqId, JSONObject().put("ok", registros.size).toString())
+                } catch (e: Exception) {
+                    resolve(reqId, JSONObject().put("erro", e.message ?: e.toString()).toString())
+                }
             }
         }
 
