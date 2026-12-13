@@ -932,6 +932,7 @@
       id: execucao.id,
       treinoId: execucao.treinoId,
       treinoNome: execucao.treinoNome,
+      treinoFoco: execucao.treinoFoco || '',
       ts: execucao.ts,
       fimTs: fim.toISOString(),
       duracaoSeg,

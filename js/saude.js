@@ -127,7 +127,7 @@
   // no nativo evita duplicar; marca fitExportado para não reenviar à toa.
   async function exportarTreinos() {
     if (typeof Health === 'undefined' || !Health.naApp() || !Health.temEscrita()) return;
-    const EXPORT_VER = 2; // subir quando o formato do envio mudar (força reenvio 1x)
+    const EXPORT_VER = 3; // subir quando o formato do envio mudar (força reenvio 1x)
     let sessoes;
     try { sessoes = await MacroDB.getSessoes(); } catch { return; }
     const pendentes = (sessoes || []).filter(
@@ -136,14 +136,21 @@
     if (!pendentes.length) return;
     let pesoKg = 70;
     try { const p = await MacroDB.getSaudeLatest('peso'); if (p && p.valor) pesoKg = Number(p.valor); } catch {}
+    // foco do treino (ex.: "P \ Del \ T") para compor o título no Google
+    const focoPorTreino = {};
+    try { for (const t of (await MacroDB.getTreinos()) || []) focoPorTreino[t.id] = t.foco || ''; } catch {}
     const MET = 5.0; // musculação, esforço moderado/vigoroso
-    const payload = pendentes.map((s) => ({
-      id: s.id,
-      inicio: s.ts,
-      fim: s.fimTs,
-      titulo: s.treinoNome || 'Treino',
-      kcal: Math.round((MET * pesoKg * Number(s.duracaoSeg)) / 3600),
-    }));
+    const payload = pendentes.map((s) => {
+      const nome = s.treinoNome || 'Treino';
+      const foco = s.treinoFoco || focoPorTreino[s.treinoId] || '';
+      return {
+        id: s.id,
+        inicio: s.ts,
+        fim: s.fimTs,
+        titulo: foco ? `${nome} — ${foco}` : nome,
+        kcal: Math.round((MET * pesoKg * Number(s.duracaoSeg)) / 3600),
+      };
+    });
     let resp;
     try { resp = await Health.escreverTreinos(payload); } catch { return; }
     if (!resp || resp.erro) return;

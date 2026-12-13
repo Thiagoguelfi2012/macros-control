@@ -11167,6 +11167,7 @@ function abrirTudo(abrir){document.querySelectorAll('details').forEach(function(
       id: execucao.id,
       treinoId: execucao.treinoId,
       treinoNome: execucao.treinoNome,
+      treinoFoco: execucao.treinoFoco || '',
       ts: execucao.ts,
       fimTs: fim.toISOString(),
       duracaoSeg,
