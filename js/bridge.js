@@ -96,6 +96,18 @@
     fontes(tiposCsv, iniISO, fimISO) {
       return chamar('sources', tiposCsv, iniISO, fimISO);
     },
+    // envia os treinos para o Health Connect (aparecem no Google Fit)
+    escreverTreinos(arr) {
+      return chamar('escreverTreinos', JSON.stringify(arr || []));
+    },
+    temEscrita() {
+      try {
+        const ah = AH();
+        return !!(ah && typeof ah.escreverTreinos === 'function');
+      } catch {
+        return false;
+      }
+    },
     temAgregacao() {
       try {
         const ah = AH();

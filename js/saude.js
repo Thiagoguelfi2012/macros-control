@@ -113,11 +113,42 @@
       }
 
       localStorage.setItem('saudeUltimoSync', new Date().toISOString());
+      try { await exportarTreinos(); } catch {}
       sincronizando = false;
       await render();
     } catch (e) {
       sincronizando = false;
       renderPainel('Erro ao sincronizar: ' + (e && e.message ? e.message : e));
+    }
+  }
+
+  // Envia as sessões de treino finalizadas para o Health Connect (Google Fit).
+  // Estima as calorias por MET × peso × horas (musculação ≈ 5 MET). clientRecordId
+  // no nativo evita duplicar; marca fitExportado para não reenviar à toa.
+  async function exportarTreinos() {
+    if (typeof Health === 'undefined' || !Health.naApp() || !Health.temEscrita()) return;
+    let sessoes;
+    try { sessoes = await MacroDB.getSessoes(); } catch { return; }
+    const pendentes = (sessoes || []).filter(
+      (s) => s && s.fimTs && !s.emAndamento && !s.fitExportado && Number(s.duracaoSeg) > 0
+    );
+    if (!pendentes.length) return;
+    let pesoKg = 70;
+    try { const p = await MacroDB.getSaudeLatest('peso'); if (p && p.valor) pesoKg = Number(p.valor); } catch {}
+    const MET = 5.0; // musculação, esforço moderado/vigoroso
+    const payload = pendentes.map((s) => ({
+      id: s.id,
+      inicio: s.ts,
+      fim: s.fimTs,
+      titulo: s.treinoNome || 'Treino',
+      kcal: Math.round((MET * pesoKg * Number(s.duracaoSeg)) / 3600),
+    }));
+    let resp;
+    try { resp = await Health.escreverTreinos(payload); } catch { return; }
+    if (!resp || resp.erro) return;
+    for (const s of pendentes) {
+      s.fitExportado = true;
+      try { await MacroDB.saveSessao(s); } catch {}
     }
   }
 
