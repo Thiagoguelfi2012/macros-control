@@ -127,10 +127,11 @@
   // no nativo evita duplicar; marca fitExportado para não reenviar à toa.
   async function exportarTreinos() {
     if (typeof Health === 'undefined' || !Health.naApp() || !Health.temEscrita()) return;
+    const EXPORT_VER = 2; // subir quando o formato do envio mudar (força reenvio 1x)
     let sessoes;
     try { sessoes = await MacroDB.getSessoes(); } catch { return; }
     const pendentes = (sessoes || []).filter(
-      (s) => s && s.fimTs && !s.emAndamento && !s.fitExportado && Number(s.duracaoSeg) > 0
+      (s) => s && s.fimTs && !s.emAndamento && Number(s.duracaoSeg) > 0 && s.fitExportadoV !== EXPORT_VER
     );
     if (!pendentes.length) return;
     let pesoKg = 70;
@@ -148,6 +149,7 @@
     if (!resp || resp.erro) return;
     for (const s of pendentes) {
       s.fitExportado = true;
+      s.fitExportadoV = EXPORT_VER;
       try { await MacroDB.saveSessao(s); } catch {}
     }
   }
