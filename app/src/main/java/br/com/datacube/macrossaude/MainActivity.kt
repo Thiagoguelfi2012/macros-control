@@ -26,6 +26,7 @@ import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.BodyTemperatureRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
@@ -507,22 +508,23 @@ class MainActivity : AppCompatActivity() {
                         val offFim = zi.rules.getOffset(fim)
                         val sid = o.optString("id", i.toString())
                         val titulo = o.optString("titulo", "Treino")
+                        // segmento cobrindo a sessão inteira: tenta fazer o Google
+                        // contar a duração toda como ativa (como no add manual),
+                        // em vez de reprocessar pela detecção de movimento.
+                        val segmentos = listOf(
+                            ExerciseSegment(
+                                startTime = ini, endTime = fim,
+                                segmentType = ExerciseSegment.EXERCISE_SEGMENT_TYPE_OTHER_WORKOUT
+                            )
+                        )
                         registros.add(
                             ExerciseSessionRecord(
                                 startTime = ini, startZoneOffset = offIni,
                                 endTime = fim, endZoneOffset = offFim,
                                 exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
                                 title = titulo,
+                                segments = segmentos,
                                 metadata = Metadata(clientRecordId = "treino-$sid")
-                            )
-                        )
-                        val kcal = o.optDouble("kcal", 0.0)
-                        if (kcal > 0) registros.add(
-                            ActiveCaloriesBurnedRecord(
-                                startTime = ini, startZoneOffset = offIni,
-                                endTime = fim, endZoneOffset = offFim,
-                                energy = Energy.kilocalories(kcal),
-                                metadata = Metadata(clientRecordId = "treino-cal-$sid")
                             )
                         )
                     }
