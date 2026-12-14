@@ -65,6 +65,23 @@
     .det-grafico-box { position: relative; height: 260px; margin-top: 10px; }
     .det-stats { margin-top: 12px; font-size: 13px; color: var(--muted); }
     .det-stats b { color: var(--ink); }
+    /* Botão flutuante p/ registrar peso rápido */
+    .fab-peso { position: fixed; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 900;
+      width: 56px; height: 56px; border-radius: 50%; border: none; cursor: pointer;
+      background: var(--accent); color: var(--accent-ink); box-shadow: 0 4px 14px rgba(0,0,0,.35);
+      display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 15px; font-weight: 700; }
+    .fab-peso span.ic { font-size: 22px; line-height: 1; }
+    .fab-peso:active { transform: scale(.94); }
+    .peso-dlg-campo { margin: 14px 0; }
+    .peso-dlg-campo label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    .peso-dlg-campo input { width: 100%; background: var(--page); color: var(--ink); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px; font-size: 16px; }
+    .peso-dlg-kg { display: flex; align-items: center; gap: 8px; }
+    .peso-dlg-kg input { flex: 1; font-size: 28px; font-weight: 700; text-align: center; }
+    .peso-dlg-kg .un { font-size: 18px; color: var(--muted); font-weight: 600; }
+    .peso-dlg-nota { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin-top: 4px; }
+    .peso-dlg-acoes { display: flex; gap: 10px; margin-top: 18px; }
+    .peso-dlg-acoes .btn { flex: 1; }
   </style>
 </head>
 <body>
@@ -142,6 +159,37 @@
     <div id="saude-hist-lista" aria-live="polite"></div>
   </main>
 
+  <!-- Botão flutuante: registrar peso rápido (fica salvo na conta) -->
+  <button class="fab-peso" id="fab-peso" type="button" aria-label="Registrar peso">
+    <span class="ic">⚖️</span>
+  </button>
+
+  <!-- ---- Registrar peso ---- -->
+  <div class="saude-modal" id="peso-dialog" hidden>
+    <div class="saude-modal-panel">
+      <div class="saude-modal-top">
+        <div class="det-titulo">⚖️ Registrar peso</div>
+        <button class="det-fechar" id="peso-dlg-fechar" type="button" aria-label="Fechar">×</button>
+      </div>
+      <div class="peso-dlg-campo">
+        <label for="peso-dlg-valor">Peso de hoje</label>
+        <div class="peso-dlg-kg">
+          <input type="number" id="peso-dlg-valor" step="0.1" inputmode="decimal" placeholder="70,8" />
+          <span class="un">kg</span>
+        </div>
+      </div>
+      <div class="peso-dlg-campo">
+        <label for="peso-dlg-data">Data e hora</label>
+        <input type="datetime-local" id="peso-dlg-data" />
+      </div>
+      <p class="peso-dlg-nota">Fica salvo na sua conta e acompanha você em qualquer celular — não depende do Google Fit.</p>
+      <div class="peso-dlg-acoes">
+        <button class="btn" id="peso-dlg-cancelar" type="button">Cancelar</button>
+        <button class="btn btn-primary" id="peso-dlg-salvar" type="button">Salvar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ---- Detalhe de uma métrica ---- -->
   <div class="saude-modal" id="saude-det" hidden>
     <div class="saude-modal-panel">
@@ -170,7 +218,7 @@
   <script src="js/sync.js?v=bc4146c6"></script>
   <script src="js/login-gate.js?v=85c88240"></script>
   <script src="js/bridge.js?v=47bd5f14"></script>
-  <script src="js/saude.js?v=4bc997a4"></script>
+  <script src="js/saude.js?v=f26d5424"></script>
   <script src="js/ble.js?v=d9652c70"></script>
   <script src="js/watch-native.js?v=9c5199d4"></script>
   <script src="js/agua-aviso.js?v=e9d2f26a"></script>

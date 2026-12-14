@@ -743,11 +743,57 @@
       };
   }
 
+  // ---- registrar peso rápido (botão flutuante) ----
+  // Grava como origem:'manual' — sobrevive à sincronização do Health Connect
+  // (apagarSaudeNaoManual preserva o manual) e acompanha a conta em qualquer
+  // celular. O histórico de peso deixa de depender do Google Fit/Health Connect.
+  function montarPesoDialog() {
+    const fab = $('#fab-peso');
+    const dlg = $('#peso-dialog');
+    if (!fab || !dlg) return;
+    const inpV = $('#peso-dlg-valor');
+    const inpD = $('#peso-dlg-data');
+    const abrir = async () => {
+      // pré-preenche com o último peso conhecido e a hora atual
+      try {
+        const p = await MacroDB.getSaudeLatest('peso');
+        inpV.value = p && p.valor != null ? String(Number(p.valor)).replace('.', ',') : '';
+      } catch { inpV.value = ''; }
+      const agora = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+      inpD.value = agora.toISOString().slice(0, 16);
+      dlg.hidden = false;
+      setTimeout(() => { inpV.focus(); inpV.select(); }, 50);
+    };
+    const fechar = () => { dlg.hidden = true; };
+    const salvar = async () => {
+      const v = parseFloat((inpV.value || '').replace(',', '.'));
+      if (!isFinite(v) || v <= 0) { inpV.focus(); return; }
+      const dtv = inpD.value;
+      const reg = {
+        tipo: 'peso',
+        valor: v,
+        origem: 'manual',
+        ts: dtv ? new Date(dtv).toISOString() : new Date().toISOString(),
+      };
+      await MacroDB.saveSaude(reg);
+      fechar();
+      await render();
+    };
+    fab.onclick = abrir;
+    $('#peso-dlg-fechar').onclick = fechar;
+    $('#peso-dlg-cancelar').onclick = fechar;
+    $('#peso-dlg-salvar').onclick = salvar;
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) fechar(); });
+    inpV.addEventListener('keydown', (e) => { if (e.key === 'Enter') salvar(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dlg.hidden) fechar(); });
+  }
+
   function init() {
     if (typeof MacroDB === 'undefined') return;
     window.__saudeRender = render;
     window.__saudeSync = sincronizar; // usado pelo "Atualizar do relógio" (ble.js)
     montarFormManual();
+    montarPesoDialog();
     montarDetalhe();
     render();
     if (window.Health && Health.naApp() && Health.status() === 'available') {
