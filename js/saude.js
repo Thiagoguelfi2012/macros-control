@@ -788,12 +788,42 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dlg.hidden) fechar(); });
   }
 
+  // ---- backfill único do histórico de peso (do Google Fit, trocando de celular) ----
+  // Roda 1x por aparelho (flag no localStorage). Grava como manual, então
+  // sobrevive à sincronização do Health Connect e segue a conta. Idempotente:
+  // o id é peso|<ts>, então reinstalar/limpar a flag não duplica.
+  async function seedPeso() {
+    const FLAG = 'pesoBackfill_v1';
+    try { if (localStorage.getItem(FLAG)) return; } catch {}
+    // data/hora local (America/Sao_Paulo, -03:00) e peso em kg
+    const historico = [
+      ['2026-12-05T21:38:00-03:00', 70.0],
+      ['2026-12-06T08:32:00-03:00', 70.7],
+      ['2026-12-07T09:14:00-03:00', 70.7],
+      ['2026-12-10T08:05:00-03:00', 70.5],
+      ['2026-12-11T08:56:00-03:00', 70.8],
+      ['2026-12-12T11:06:00-03:00', 71.5],
+      ['2026-12-13T08:42:00-03:00', 71.2],
+      ['2026-12-14T09:01:00-03:00', 70.9],
+    ];
+    const regs = historico.map(([iso, kg]) => {
+      const ts = new Date(iso).toISOString();
+      return { tipo: 'peso', valor: kg, origem: 'manual', ts, id: `peso|${ts}` };
+    });
+    try {
+      await MacroDB.saveSaudeMuitos(regs);
+      localStorage.setItem(FLAG, '1');
+      await render();
+    } catch {}
+  }
+
   function init() {
     if (typeof MacroDB === 'undefined') return;
     window.__saudeRender = render;
     window.__saudeSync = sincronizar; // usado pelo "Atualizar do relógio" (ble.js)
     montarFormManual();
     montarPesoDialog();
+    seedPeso();
     montarDetalhe();
     render();
     if (window.Health && Health.naApp() && Health.status() === 'available') {
