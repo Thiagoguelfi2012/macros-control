@@ -425,13 +425,20 @@
       }))
       .sort((a, b) => a.x - b.x);
     let slope = null; // kg/dia
-    if (pts.length >= 3 && pts[pts.length - 1].x - pts[0].x >= 7) {
+    let slopeConfiavel = false;
+    if (pts.length >= 4 && pts[pts.length - 1].x - pts[0].x >= 10) {
       const n = pts.length;
       const mx = pts.reduce((s, p) => s + p.x, 0) / n;
       const my = pts.reduce((s, p) => s + p.y, 0) / n;
       let num = 0, den = 0;
       for (const p of pts) { num += (p.x - mx) * (p.y - my); den += (p.x - mx) ** 2; }
-      slope = den ? num / den : 0;
+      const sRaw = den ? num / den : 0;
+      // só confia na tendência se ela for maior que o ruído das pesagens
+      // (erro-padrão do coeficiente). Senão o peso oscila e cria tendência falsa.
+      const sse = pts.reduce((s, p) => s + (p.y - (my + sRaw * (p.x - mx))) ** 2, 0);
+      const se = n > 2 && den > 0 ? Math.sqrt(sse / (n - 2) / den) : Infinity;
+      slopeConfiavel = Math.abs(sRaw) > 2 * se;
+      slope = slopeConfiavel ? sRaw : 0; // ruído → trata como estável
     }
 
     // Google: gasto total médio/dia (exclui hoje)
@@ -476,8 +483,7 @@
     if (tdeeBal != null) {
       elVal.textContent = nf(tdeeBal);
       elSub.textContent = `pela balança · últimos ${JAN} dias`;
-      const porSemana = slope * 7;
-      const tend = Math.abs(porSemana) < 0.05 ? 'peso estável' : `peso ${kg(porSemana)} kg/sem`;
+      const tend = slopeConfiavel ? `peso ${kg(slope * 7)} kg/sem` : 'peso estável (sem tendência clara ainda)';
       elDet.innerHTML =
         `Comendo ~<b>${nf(avgIntake)}</b> kcal/dia e com ${tend}.` +
         (temTreino ? ` Já inclui seus treinos (~<b>${nf(treinoKcalDia)}</b> kcal/dia).` : '') +
