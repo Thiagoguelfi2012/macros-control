@@ -26,6 +26,7 @@ const LISTA = [
   ['Supino Declinado com Halteres', 'Peito', 'Halteres'],
   ['Supino Reto na Máquina', 'Peito', 'Máquina'],
   ['Supino Inclinado na Máquina', 'Peito', 'Máquina'],
+  ['Supino Declinado na Máquina', 'Peito', 'Máquina'],
   ['Supino Reto no Smith', 'Peito', 'Smith'],
   ['Supino Inclinado no Smith', 'Peito', 'Smith'],
   ['Crucifixo Reto com Halteres', 'Peito', 'Halteres'],
@@ -130,6 +131,7 @@ const LISTA = [
 
   /* ---- Quadríceps ---- */
   ['Agachamento Livre com Barra', 'Quadríceps', 'Barra'],
+  ['Agachamento Frontal com Barra', 'Quadríceps', 'Barra'],
   ['Agachamento no Smith', 'Quadríceps', 'Smith'],
   ['Agachamento Hack', 'Quadríceps', 'Máquina'],
   ['Leg Press 45°', 'Quadríceps', 'Máquina'],
@@ -176,7 +178,9 @@ const LISTA = [
 
   /* ---- Abdômen ---- */
   ['Abdominal Supra no Solo', 'Abdômen', 'Peso corporal'],
+  ['Abdominal Crunch Declinado', 'Abdômen', 'Peso corporal'],
   ['Abdominal na Máquina', 'Abdômen', 'Máquina'],
+  ['Elevação de Pernas na Paralela (Cadeira Romana)', 'Abdômen', 'Peso corporal'],
   ['Abdominal na Polia Alta (Ajoelhado)', 'Abdômen', 'Polia'],
   ['Abdominal Infra (Elevação de Pernas)', 'Abdômen', 'Peso corporal'],
   ['Elevação de Pernas na Barra Fixa', 'Abdômen', 'Peso corporal'],
@@ -303,7 +307,7 @@ const exercicios = LISTA.map(([nome, grupo, equipamento]) => {
 
 const js = `/* Biblioteca de exercícios (Smart Fit) — gerado por tools/build-exercicios.mjs. Não editar à mão. */
 window.EXERCICIOS = ${JSON.stringify(exercicios)};
-window.EXERCICIOS_VERSAO = 4;
+window.EXERCICIOS_VERSAO = 5;
 `;
 writeFileSync(join(ROOT, 'js/exercicios.js'), js);
 const grupos = [...new Set(exercicios.map((e) => e.grupo))];
