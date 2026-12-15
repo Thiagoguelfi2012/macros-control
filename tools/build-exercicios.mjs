@@ -31,6 +31,7 @@ const LISTA = [
   ['Supino Inclinado no Smith', 'Peito', 'Smith'],
   ['Crucifixo Reto com Halteres', 'Peito', 'Halteres'],
   ['Crucifixo Inclinado com Halteres', 'Peito', 'Halteres'],
+  ['Crucifixo Declinado com Halteres', 'Peito', 'Halteres'],
   ['Voador (Peck Deck)', 'Peito', 'Máquina'],
   ['Crossover Polia Alta', 'Peito', 'Polia'],
   ['Crossover Polia Média', 'Peito', 'Polia'],
@@ -38,6 +39,7 @@ const LISTA = [
   ['Pullover com Halter', 'Peito', 'Halteres'],
   ['Flexão de Braço', 'Peito', 'Peso corporal'],
   ['Flexão de Braço Inclinada', 'Peito', 'Peso corporal'],
+  ['Flexão de Braço Declinada', 'Peito', 'Peso corporal'],
   ['Mergulho nas Paralelas', 'Peito', 'Peso corporal'],
 
   /* ---- Costas ---- */
@@ -53,9 +55,11 @@ const LISTA = [
   ['Remada Curvada com Halteres', 'Costas', 'Halteres'],
   ['Remada Unilateral com Halter (Serrote)', 'Costas', 'Halteres'],
   ['Remada Cavalinho', 'Costas', 'Barra'],
+  ['Remada Pendlay com Barra', 'Costas', 'Barra'],
   ['Remada Articulada na Máquina', 'Costas', 'Máquina'],
   ['Remada Máquina (Pegada Neutra)', 'Costas', 'Máquina'],
   ['Barra Fixa', 'Costas', 'Peso corporal'],
+  ['Barra Fixa Pegada Supinada (Chin-up)', 'Costas', 'Peso corporal'],
   ['Barra Fixa Assistida (Graviton)', 'Costas', 'Máquina'],
   ['Pulldown com Braços Estendidos', 'Costas', 'Polia'],
   ['Pulldown Barra Aberta', 'Costas', 'Polia'],
@@ -71,6 +75,7 @@ const LISTA = [
   ['Encolhimento na Polia', 'Trapézio', 'Polia'],
   ['Remada Alta com Barra', 'Trapézio', 'Barra'],
   ['Remada Alta na Polia', 'Trapézio', 'Polia'],
+  ['Remada Alta com Halteres', 'Trapézio', 'Halteres'],
   ['Face Pull na Polia', 'Trapézio', 'Polia'],
 
   /* ---- Ombros ---- */
@@ -79,6 +84,7 @@ const LISTA = [
   ['Desenvolvimento na Máquina', 'Ombros', 'Máquina'],
   ['Desenvolvimento Máquina (Pegada Neutra)', 'Ombros', 'Máquina'],
   ['Desenvolvimento no Smith', 'Ombros', 'Smith'],
+  ['Desenvolvimento Militar com Barra', 'Ombros', 'Barra'],
   ['Desenvolvimento Arnold', 'Ombros', 'Halteres'],
   ['Elevação Lateral com Halteres', 'Ombros', 'Halteres'],
   ['Elevação Lateral Unilateral com Halteres', 'Ombros', 'Halteres'],
@@ -102,6 +108,7 @@ const LISTA = [
   ['Rosca Concentrada', 'Bíceps', 'Halteres'],
   ['Rosca Scott com Barra W', 'Bíceps', 'Barra'],
   ['Rosca Scott na Máquina', 'Bíceps', 'Máquina'],
+  ['Rosca Spider com Barra W', 'Bíceps', 'Barra'],
   ['Rosca na Polia Baixa', 'Bíceps', 'Polia'],
   ['Rosca Martelo na Polia (Corda)', 'Bíceps', 'Polia'],
   ['Rosca Inclinada com Halteres', 'Bíceps', 'Halteres'],
@@ -121,12 +128,15 @@ const LISTA = [
   ['Mergulho no Banco', 'Tríceps', 'Peso corporal'],
   ['Supino Fechado', 'Tríceps', 'Barra'],
   ['Paralelas para Tríceps', 'Tríceps', 'Peso corporal'],
+  ['Flexão Diamante', 'Tríceps', 'Peso corporal'],
   ['Tríceps Paralelas no Gráviton', 'Tríceps', 'Máquina'],
 
   /* ---- Antebraço ---- */
   ['Rosca de Punho (Pegada Supinada)', 'Antebraço', 'Barra'],
   ['Rosca de Punho (Pegada Pronada)', 'Antebraço', 'Barra'],
   ['Rosca Inversa com Barra W', 'Antebraço', 'Barra'],
+  ['Rosca de Punho com Halteres', 'Antebraço', 'Halteres'],
+  ['Rosca Inversa na Polia', 'Antebraço', 'Polia'],
   ['Farmer Walk com Halteres', 'Antebraço', 'Halteres'],
 
   /* ---- Quadríceps ---- */
@@ -152,6 +162,8 @@ const LISTA = [
   ['Flexora em Pé (Unilateral)', 'Posterior de coxa', 'Máquina'],
   ['Stiff com Barra', 'Posterior de coxa', 'Barra'],
   ['Stiff com Halteres', 'Posterior de coxa', 'Halteres'],
+  ['Stiff no Smith', 'Posterior de coxa', 'Smith'],
+  ['Flexora Nórdica', 'Posterior de coxa', 'Peso corporal'],
   ['Levantamento Terra Sumô', 'Posterior de coxa', 'Barra'],
   ['Good Morning', 'Posterior de coxa', 'Barra'],
   ['Elevação Pélvica com Barra', 'Posterior de coxa', 'Barra'],
@@ -173,6 +185,7 @@ const LISTA = [
   ['Panturrilha em Pé na Máquina', 'Panturrilha', 'Máquina'],
   ['Panturrilha Sentado na Máquina', 'Panturrilha', 'Máquina'],
   ['Panturrilha no Leg Press', 'Panturrilha', 'Máquina'],
+  ['Panturrilha no Hack', 'Panturrilha', 'Máquina'],
   ['Panturrilha no Smith', 'Panturrilha', 'Smith'],
   ['Panturrilha com Halteres', 'Panturrilha', 'Halteres'],
 
@@ -199,6 +212,7 @@ const LISTA = [
   /* ---- Lombar ---- */
   ['Hiperextensão Lombar (Banco Romano)', 'Lombar', 'Peso corporal'],
   ['Extensão Lombar na Máquina', 'Lombar', 'Máquina'],
+  ['Hiperextensão Reversa', 'Lombar', 'Peso corporal'],
   ['Superman no Solo', 'Lombar', 'Peso corporal'],
 
   /* ---- Corpo inteiro / funcional ---- */
@@ -218,6 +232,7 @@ const LISTA = [
   ['Escada (Stair)', 'Cardio', 'Cardio'],
   ['Remo Ergômetro', 'Cardio', 'Cardio'],
   ['Simulador de Escada', 'Cardio', 'Cardio'],
+  ['Pular Corda', 'Cardio', 'Funcional'],
 ];
 
 // Músculos que o exercício também recruta, além do principal. Vale para a tela
@@ -307,7 +322,7 @@ const exercicios = LISTA.map(([nome, grupo, equipamento]) => {
 
 const js = `/* Biblioteca de exercícios (Smart Fit) — gerado por tools/build-exercicios.mjs. Não editar à mão. */
 window.EXERCICIOS = ${JSON.stringify(exercicios)};
-window.EXERCICIOS_VERSAO = 5;
+window.EXERCICIOS_VERSAO = 6;
 `;
 writeFileSync(join(ROOT, 'js/exercicios.js'), js);
 const grupos = [...new Set(exercicios.map((e) => e.grupo))];
