@@ -1681,7 +1681,7 @@
         <h3>Execuções do período</h3>
         <p class="sub">${emOrdem.length} ${emOrdem.length === 1 ? 'treino registrado' : 'treinos registrados'} · corrija a duração quando esquecer de finalizar, ou exclua um que tenha entrado sem querer</p>
         <ul class="exec-lista">
-          ${emOrdem.slice(0, 40).map((x) => {
+          ${emOrdem.map((x) => {
             const feitos = (x.itens || []).filter((i) => i.feito).length;
             const cargas = (x.itens || []).filter((i) => i.carga != null).length;
             const detalhes = [
