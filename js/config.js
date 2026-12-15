@@ -11,13 +11,16 @@
   };
 
   function preencherConfig() {
-    const { gastoBasal, gastoDiario, metaKcal, metaP, metaC, metaG } = MacroDB.getSettings();
+    const { gastoBasal, gastoDiario, metaKcal, metaP, metaC, metaG, altura, idade, sexo } = MacroDB.getSettings();
     if (gastoBasal) $('#inp-basal').value = gastoBasal;
     if (gastoDiario) $('#inp-diario').value = gastoDiario;
     if (metaKcal) $('#inp-meta-kcal').value = metaKcal;
     if (metaP) $('#inp-meta-p').value = metaP;
     if (metaC) $('#inp-meta-c').value = metaC;
     if (metaG) $('#inp-meta-g').value = metaG;
+    if (altura) $('#inp-altura').value = altura;
+    if (idade) $('#inp-idade').value = idade;
+    if (sexo) $('#sel-sexo').value = sexo;
   }
   preencherConfig();
   $('#btn-salvar-config').addEventListener('click', () => {
@@ -26,6 +29,18 @@
       gastoDiario: parseFloat($('#inp-diario').value) || 0,
     });
     const ok = $('#save-ok');
+    ok.hidden = false;
+    setTimeout(() => (ok.hidden = true), 2000);
+    avisarTelas();
+  });
+
+  $('#btn-salvar-perfil').addEventListener('click', () => {
+    MacroDB.saveSettings({
+      altura: parseFloat($('#inp-altura').value) || 0,
+      idade: parseFloat($('#inp-idade').value) || 0,
+      sexo: $('#sel-sexo').value || null,
+    });
+    const ok = $('#save-ok-perfil');
     ok.hidden = false;
     setTimeout(() => (ok.hidden = true), 2000);
     avisarTelas();

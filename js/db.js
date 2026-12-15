@@ -667,6 +667,9 @@ const MacroDB = (() => {
       metaP: n('metaP'),
       metaC: n('metaC'),
       metaG: n('metaG'),
+      altura: n('altura'),
+      idade: n('idade'),
+      sexo: localStorage.getItem('sexo') || null,
       refeicoesDia: n('refeicoesDia') || 4,
       metaAgua: n('metaAgua'),
       dietas: getDietas(),
@@ -676,7 +679,7 @@ const MacroDB = (() => {
 
   function saveSettings({
     gastoBasal, gastoDiario, metaKcal, metaP, metaC, metaG, refeicoesDia, metaAgua,
-    dietas, dietaAtiva,
+    altura, idade, sexo, dietas, dietaAtiva,
   }) {
     const set = (k, v) => {
       if (v != null) localStorage.setItem(k, String(v));
@@ -689,6 +692,9 @@ const MacroDB = (() => {
     set('metaG', metaG);
     set('refeicoesDia', refeicoesDia);
     set('metaAgua', metaAgua);
+    set('altura', altura);
+    set('idade', idade);
+    if (sexo) localStorage.setItem('sexo', sexo);
     if (Array.isArray(dietas)) localStorage.setItem('dietas', JSON.stringify(dietas));
     set('dietaAtiva', dietaAtiva);
     notifyChange('settings');

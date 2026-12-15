@@ -476,10 +476,41 @@
     let tdeeBal = null;
     if (avgIntake != null && diasIntake.length >= 7 && slope != null) tdeeBal = avgIntake - slope * 7700;
 
-    wrap.hidden = !(tdeeBal != null || googleAvg != null);
+    // passos: média diária (últimos dias; exclui hoje e dias sem registro)
+    const passosPorDia = {};
+    for (const r of todos) {
+      if (r.tipo !== 'passos') continue;
+      if (new Date(r.ts).getTime() < iniMs) continue;
+      const d = diaDe(r.ts);
+      if (d === hoje) continue;
+      passosPorDia[d] = Number(r.valor);
+    }
+    const diasPassos = Object.keys(passosPorDia);
+    const avgPassos = diasPassos.length ? diasPassos.reduce((s, d) => s + passosPorDia[d], 0) / diasPassos.length : null;
+
+    // TDEE pela fórmula: basal (Mifflin-St Jeor) + passos + treinos + efeito
+    // térmico da comida. Os passos entram SÓ aqui — nunca somados por cima do
+    // Google ou da balança, que já os incluem (Google conta os passos no gasto
+    // ativo; a balança capta tudo via variação de peso). Serve de base quando
+    // faltam Google e balança, e de linha de comparação quando elas existem.
+    // Perfil (altura/idade/sexo) vem dos Ajustes e sincroniza com a conta.
+    let tdeeForm = null, bmr = null, passosKcalDia = 0, tefDia = 0;
+    try {
+      const cfg = MacroDB.getSettings ? MacroDB.getSettings() : null;
+      if (cfg && cfg.altura > 0 && cfg.idade > 0 && cfg.sexo) {
+        bmr = 10 * pesoRef + 6.25 * cfg.altura - 5 * cfg.idade + (cfg.sexo === 'M' ? 5 : -161);
+        passosKcalDia = (avgPassos || 0) * 0.04 * (pesoRef / 70); // ~0,04 kcal/passo, escalado pelo peso
+        tefDia = avgIntake != null ? 0.1 * avgIntake : 0; // efeito térmico ≈ 10% do que come
+        tdeeForm = bmr + passosKcalDia + treinoKcalDia + tefDia;
+      }
+    } catch {}
+
+    wrap.hidden = !(tdeeBal != null || googleAvg != null || tdeeForm != null);
     const elVal = $('#tdee-valor'), elSub = $('#tdee-sub'), elDet = $('#tdee-detalhe');
     const nf = (v) => Math.round(v).toLocaleString('pt-BR');
     const kg = (v) => (v >= 0 ? '+' : '') + v.toFixed(2).replace('.', ',');
+    // linha de comparação com a fórmula (quando ela não é o número principal)
+    const linhaForm = tdeeForm != null ? `<br>Fórmula (basal + passos + treinos): <b>${nf(tdeeForm)}</b> kcal/dia.` : '';
     if (tdeeBal != null) {
       elVal.textContent = nf(tdeeBal);
       elSub.textContent = `pela balança · últimos ${JAN} dias`;
@@ -487,10 +518,10 @@
       elDet.innerHTML =
         `Comendo ~<b>${nf(avgIntake)}</b> kcal/dia e com ${tend}.` +
         (temTreino ? ` Já inclui seus treinos (~<b>${nf(treinoKcalDia)}</b> kcal/dia).` : '') +
-        (googleAvg != null ? `<br>Google (média, mesmo período): <b>${nf(googleAvg)}</b> kcal/dia.` : '');
+        (googleAvg != null ? `<br>Google (média, mesmo período): <b>${nf(googleAvg)}</b> kcal/dia.` : '') +
+        linhaForm;
     } else if (googleAvg != null) {
-      // ainda sem dados p/ a balança: usa a base do Google + os treinos (o Google
-      // subconta a musculação), deixando a contribuição do treino explícita.
+      // sem dados p/ a balança: base do Google + treinos (o Google subconta a musculação)
       const base = googleAvg + treinoKcalDia;
       elVal.textContent = nf(base);
       elSub.textContent = temTreino ? `base Google + treinos · ${JAN} dias` : `base do Google · média ${JAN} dias`;
@@ -498,8 +529,18 @@
       if (diasIntake.length < 7) falta.push('registrar comida');
       if (slope == null) falta.push('pesar');
       elDet.innerHTML =
-        (temTreino ? `Google <b>${nf(googleAvg)}</b> + treinos ~<b>${nf(treinoKcalDia)}</b>/dia. ` : '') +
-        (falta.length ? `Para calibrar pela balança (mais preciso), ${falta.join(' e ')} por ~2 semanas.` : '');
+        (temTreino ? `Google <b>${nf(googleAvg)}</b> + treinos ~<b>${nf(treinoKcalDia)}</b>/dia.` : `Google <b>${nf(googleAvg)}</b> kcal/dia.`) +
+        linhaForm +
+        (falta.length ? `<br>Para calibrar pela balança (mais preciso), ${falta.join(' e ')} por ~2 semanas.` : '');
+    } else if (tdeeForm != null) {
+      // nem Google nem balança: estimativa pela fórmula, onde os passos entram
+      elVal.textContent = nf(tdeeForm);
+      elSub.textContent = 'fórmula · basal + passos + treinos';
+      elDet.innerHTML =
+        `Basal <b>${nf(bmr)}</b> + passos ~<b>${nf(passosKcalDia)}</b>/dia (média ${nf(avgPassos || 0)} passos)` +
+        (temTreino ? ` + treinos ~<b>${nf(treinoKcalDia)}</b>/dia` : '') +
+        (tefDia ? ` + digestão ~<b>${nf(tefDia)}</b>` : '') +
+        `.<br>Estimativa enquanto faltam Google e balança. Pesando todo dia e registrando a comida, o card passa a usar a balança (mais preciso).`;
     }
   }
 
@@ -817,6 +858,31 @@
     } catch {}
   }
 
+  // ---- backfill único do histórico de passos (do Google Fit, troca de celular) ----
+  // Mesmo esquema do peso: roda 1x por aparelho, grava como manual (sobrevive à
+  // sincronização do Health Connect e segue a conta), idempotente pelo id.
+  // Os dias sem rastreio no Google (0 passos) ficam de fora de propósito — eram
+  // "sem registro", não "zero passos", e sujariam a média do TDEE.
+  async function seedPassos() {
+    const FLAG = 'passosBackfill_v1';
+    try { if (localStorage.getItem(FLAG)) return; } catch {}
+    const hist = [
+      ['2026-12-05', 389], ['2026-12-06', 4292], ['2026-12-07', 873],
+      ['2026-12-08', 2612], ['2026-12-09', 2872], ['2026-12-10', 2795],
+      ['2026-12-11', 3264], ['2026-12-12', 5507], ['2026-12-13', 2450],
+      ['2026-12-14', 3106],
+    ];
+    const regs = hist.map(([dia, passos]) => ({
+      tipo: 'passos', valor: passos, origem: 'manual',
+      ts: dia + 'T12:00:00', id: `passos|${dia}`,
+    }));
+    try {
+      await MacroDB.saveSaudeMuitos(regs);
+      localStorage.setItem(FLAG, '1');
+      await render();
+    } catch {}
+  }
+
   function init() {
     if (typeof MacroDB === 'undefined') return;
     window.__saudeRender = render;
@@ -824,6 +890,7 @@
     montarFormManual();
     montarPesoDialog();
     seedPeso();
+    seedPassos();
     montarDetalhe();
     render();
     if (window.Health && Health.naApp() && Health.status() === 'available') {

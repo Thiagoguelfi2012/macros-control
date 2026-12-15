@@ -1890,6 +1890,31 @@ details.cmp-caros > summary b { margin-left: auto; font-size: 11.5px; color: var
     </div>
 
     <div class="settings-card">
+      <h3>Perfil (para o TDEE)</h3>
+      <p class="sub">Usado no card de TDEE da aba Saúde para estimar o gasto pela fórmula (metabolismo basal + passos + treinos) quando ainda não há dados do Google ou da balança. Fica salvo na sua conta e acompanha você em qualquer celular.</p>
+      <div class="settings-row">
+        <div class="field">
+          <label for="inp-altura">Altura (cm)</label>
+          <input type="number" id="inp-altura" min="0" step="1" placeholder="ex.: 175" />
+        </div>
+        <div class="field">
+          <label for="sel-sexo">Sexo</label>
+          <select id="sel-sexo">
+            <option value="">—</option>
+            <option value="M">Masculino</option>
+            <option value="F">Feminino</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="inp-idade">Idade</label>
+          <input type="number" id="inp-idade" min="0" step="1" placeholder="ex.: 30" />
+        </div>
+        <button class="btn btn-primary" id="btn-salvar-perfil">Salvar</button>
+        <span class="save-ok" id="save-ok-perfil" hidden>✓ salvo</span>
+      </div>
+    </div>
+
+    <div class="settings-card">
       <h3>Dieta alvo — macros diários</h3>
       <p class="sub">Quanto você quer consumir por dia. Usado no card "Dieta alvo × consumo" dos Relatórios e no "Meta de hoje" do Diário. Dá para guardar várias dietas e deixar uma ativa por vez — a de cutting fica salva enquanto a de bulking está valendo.</p>
 
@@ -3668,6 +3693,9 @@ const MacroDB = (() => {
       metaP: n('metaP'),
       metaC: n('metaC'),
       metaG: n('metaG'),
+      altura: n('altura'),
+      idade: n('idade'),
+      sexo: localStorage.getItem('sexo') || null,
       refeicoesDia: n('refeicoesDia') || 4,
       metaAgua: n('metaAgua'),
       dietas: getDietas(),
@@ -3677,7 +3705,7 @@ const MacroDB = (() => {
 
   function saveSettings({
     gastoBasal, gastoDiario, metaKcal, metaP, metaC, metaG, refeicoesDia, metaAgua,
-    dietas, dietaAtiva,
+    altura, idade, sexo, dietas, dietaAtiva,
   }) {
     const set = (k, v) => {
       if (v != null) localStorage.setItem(k, String(v));
@@ -3690,6 +3718,9 @@ const MacroDB = (() => {
     set('metaG', metaG);
     set('refeicoesDia', refeicoesDia);
     set('metaAgua', metaAgua);
+    set('altura', altura);
+    set('idade', idade);
+    if (sexo) localStorage.setItem('sexo', sexo);
     if (Array.isArray(dietas)) localStorage.setItem('dietas', JSON.stringify(dietas));
     set('dietaAtiva', dietaAtiva);
     notifyChange('settings');
@@ -12598,13 +12629,16 @@ function abrirTudo(abrir){document.querySelectorAll('details').forEach(function(
   };
 
   function preencherConfig() {
-    const { gastoBasal, gastoDiario, metaKcal, metaP, metaC, metaG } = MacroDB.getSettings();
+    const { gastoBasal, gastoDiario, metaKcal, metaP, metaC, metaG, altura, idade, sexo } = MacroDB.getSettings();
     if (gastoBasal) $('#inp-basal').value = gastoBasal;
     if (gastoDiario) $('#inp-diario').value = gastoDiario;
     if (metaKcal) $('#inp-meta-kcal').value = metaKcal;
     if (metaP) $('#inp-meta-p').value = metaP;
     if (metaC) $('#inp-meta-c').value = metaC;
     if (metaG) $('#inp-meta-g').value = metaG;
+    if (altura) $('#inp-altura').value = altura;
+    if (idade) $('#inp-idade').value = idade;
+    if (sexo) $('#sel-sexo').value = sexo;
   }
   preencherConfig();
   $('#btn-salvar-config').addEventListener('click', () => {
@@ -12613,6 +12647,18 @@ function abrirTudo(abrir){document.querySelectorAll('details').forEach(function(
       gastoDiario: parseFloat($('#inp-diario').value) || 0,
     });
     const ok = $('#save-ok');
+    ok.hidden = false;
+    setTimeout(() => (ok.hidden = true), 2000);
+    avisarTelas();
+  });
+
+  $('#btn-salvar-perfil').addEventListener('click', () => {
+    MacroDB.saveSettings({
+      altura: parseFloat($('#inp-altura').value) || 0,
+      idade: parseFloat($('#inp-idade').value) || 0,
+      sexo: $('#sel-sexo').value || null,
+    });
+    const ok = $('#save-ok-perfil');
     ok.hidden = false;
     setTimeout(() => (ok.hidden = true), 2000);
     avisarTelas();

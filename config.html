@@ -59,6 +59,31 @@
     </div>
 
     <div class="settings-card">
+      <h3>Perfil (para o TDEE)</h3>
+      <p class="sub">Usado no card de TDEE da aba Saúde para estimar o gasto pela fórmula (metabolismo basal + passos + treinos) quando ainda não há dados do Google ou da balança. Fica salvo na sua conta e acompanha você em qualquer celular.</p>
+      <div class="settings-row">
+        <div class="field">
+          <label for="inp-altura">Altura (cm)</label>
+          <input type="number" id="inp-altura" min="0" step="1" placeholder="ex.: 175" />
+        </div>
+        <div class="field">
+          <label for="sel-sexo">Sexo</label>
+          <select id="sel-sexo">
+            <option value="">—</option>
+            <option value="M">Masculino</option>
+            <option value="F">Feminino</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="inp-idade">Idade</label>
+          <input type="number" id="inp-idade" min="0" step="1" placeholder="ex.: 30" />
+        </div>
+        <button class="btn btn-primary" id="btn-salvar-perfil">Salvar</button>
+        <span class="save-ok" id="save-ok-perfil" hidden>✓ salvo</span>
+      </div>
+    </div>
+
+    <div class="settings-card">
       <h3>Dieta alvo — macros diários</h3>
       <p class="sub">Quanto você quer consumir por dia. Usado no card "Dieta alvo × consumo" dos Relatórios e no "Meta de hoje" do Diário. Dá para guardar várias dietas e deixar uma ativa por vez — a de cutting fica salva enquanto a de bulking está valendo.</p>
 
@@ -200,11 +225,11 @@
 
   </main>
 
-  <script src="js/db.js?v=8bd6aa80"></script>
+  <script src="js/db.js?v=1893bb52"></script>
   <script src="js/sync.js?v=bc4146c6"></script>
   <script src="js/login-gate.js?v=85c88240"></script>
   <script src="js/sugestao.js?v=8f80fe5e"></script>
-  <script src="js/config.js?v=03d8f401"></script>
+  <script src="js/config.js?v=85c33792"></script>
   <script src="js/ble.js?v=d9652c70"></script>
   <script src="js/watch-native.js?v=9c5199d4"></script>
   <script src="js/relogio.js?v=716daf3d"></script>
