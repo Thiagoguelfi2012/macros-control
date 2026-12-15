@@ -1489,7 +1489,10 @@
         return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
       })
     );
-    const primeiro = new Date(relevantes[0].ts);
+    // menor data entre as sessões relevantes — não presume que a lista venha
+    // ordenada (senão o "desde o primeiro registro" e o total de dias saem errados)
+    const primeiroMs = Math.min(...relevantes.map((s) => new Date(s.ts).getTime()));
+    const primeiro = new Date(primeiroMs);
     primeiro.setHours(0, 0, 0, 0);
     // a janela começa no filtro ou no primeiro registro, o que for mais recente:
     // dias anteriores ao início do uso não devem diluir a média
@@ -1526,7 +1529,10 @@
       if (!semanas.has(k)) semanas.set(k, { inicio: seg, dias: 0 });
       semanas.get(k).dias++;
     }
-    const listaSemanas = [...semanas.values()].sort((a, b) => a.inicio - b.inicio).slice(-12);
+    // todas as semanas da janela (sem corte): em períodos longos a faixa rola
+    // na horizontal. Antes um .slice(-12) escondia tudo além das 12 últimas,
+    // fazendo "Tudo"/"1 ano" parecer que não traziam o histórico inteiro.
+    const listaSemanas = [...semanas.values()].sort((a, b) => a.inicio - b.inicio);
     const maxSemana = Math.max(1, ...listaSemanas.map((x) => x.dias));
     $('#evo-frequencia').innerHTML = `
       <div class="chart-card freq-card">
@@ -1547,6 +1553,10 @@
         </div>
         <p class="freq-legenda">Dias com treino por semana (segunda a domingo)</p>` : ''}
       </div>`;
+
+    // em períodos longos a faixa rola; mostra as semanas mais recentes primeiro
+    const faixaFreq = $('#evo-frequencia .freq-semanas');
+    if (faixaFreq) faixaFreq.scrollLeft = faixaFreq.scrollWidth;
 
     renderVolumeMuscular(relevantes, previstos, diasJanela);
 
