@@ -681,15 +681,13 @@
       if (t.modo === 'par') {
         const sys = pts.map((r) => Number(r.valor));
         const dia = pts.map((r) => (r.valor2 != null ? Number(r.valor2) : null));
-        const sysS = sys.length > 15 ? suavizar(sys) : sys;
-        const diaS = dia.length > 15 ? suavizar(dia) : dia;
         cfg = {
           type: 'line',
           data: {
             labels,
             datasets: [
-              { label: 'Sistólica', data: sysS, rawVals: sys, borderColor: accent, backgroundColor: accent, tension: 0.4, pointRadius: ponto, pointHitRadius: 10 },
-              { label: 'Diastólica', data: diaS, rawVals: dia, borderColor: '#e06666', backgroundColor: '#e06666', tension: 0.4, pointRadius: ponto, pointHitRadius: 10 },
+              { label: 'Sistólica', data: sys, rawVals: sys, borderColor: accent, backgroundColor: accent, tension: 0.3, pointRadius: ponto, pointHitRadius: 10 },
+              { label: 'Diastólica', data: dia, rawVals: dia, borderColor: '#e06666', backgroundColor: '#e06666', tension: 0.3, pointRadius: ponto, pointHitRadius: 10 },
             ],
           },
           options: { responsive: true, maintainAspectRatio: false, interaction, plugins: { legend: { labels: { color: muted } }, tooltip }, scales: { x: comumX, y: comumY } },
@@ -699,10 +697,12 @@
         statsEl.innerHTML = `última <b>${fmtNum(ult.valor, 0)}/${fmtNum(ult.valor2, 0)}</b> · média sist. <b>${avgS}</b> ${t.un}`;
       } else {
         const vals = pts.map((r) => Number(r.valor) * f);
-        const suave = vals.length > 15 ? suavizar(vals) : vals;
+        // plota os valores REAIS na posição certa — sem média móvel, que
+        // deslocava o ponto do próprio rótulo (um 70,7 aparecia embaixo de um
+        // 69,1). O tension só arredonda a curva, sem mover os pontos.
         cfg = {
           type: 'line',
-          data: { labels, datasets: [{ data: suave, rawVals: vals, borderColor: accent, backgroundColor: accent, tension: 0.4, pointRadius: ponto, pointHitRadius: 10 }] },
+          data: { labels, datasets: [{ data: vals, rawVals: vals, borderColor: accent, backgroundColor: accent, tension: 0.3, pointRadius: ponto, pointHitRadius: 10 }] },
           options: { responsive: true, maintainAspectRatio: false, interaction, plugins: { legend: { display: false }, tooltip }, scales: { x: comumX, y: comumY } },
         };
         const min = Math.min(...vals);
