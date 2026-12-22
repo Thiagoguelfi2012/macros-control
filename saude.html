@@ -65,13 +65,6 @@
     .det-grafico-box { position: relative; height: 260px; margin-top: 10px; }
     .det-stats { margin-top: 12px; font-size: 13px; color: var(--muted); }
     .det-stats b { color: var(--ink); }
-    /* Botão flutuante p/ registrar peso rápido */
-    .fab-peso { position: fixed; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 900;
-      width: 56px; height: 56px; border-radius: 50%; border: none; cursor: pointer;
-      background: var(--accent); color: var(--accent-ink); box-shadow: 0 4px 14px rgba(0,0,0,.35);
-      display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 15px; font-weight: 700; }
-    .fab-peso span.ic { font-size: 22px; line-height: 1; }
-    .fab-peso:active { transform: scale(.94); }
     .peso-dlg-campo { margin: 14px 0; }
     .peso-dlg-campo label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
     .peso-dlg-campo input { width: 100%; background: var(--page); color: var(--ink); border: 1px solid var(--border);
@@ -160,9 +153,8 @@
   </main>
 
   <!-- Botão flutuante: registrar peso rápido (fica salvo na conta) -->
-  <button class="fab-peso" id="fab-peso" type="button" aria-label="Registrar peso">
-    <span class="ic">⚖️</span>
-  </button>
+  <!-- mesmo padrão do "+ Adicionar" de alimentos: texto branco (btn-primary) -->
+  <button class="btn btn-primary add-fab" id="fab-peso" type="button" aria-label="Registrar peso">+ Peso</button>
 
   <!-- ---- Registrar peso ---- -->
   <div class="saude-modal" id="peso-dialog" hidden>
