@@ -135,6 +135,7 @@ export const MARCAS = [
   { n: 'Salsicha hot dog Perdigão', kcal: 257, p: 12, c: 4.5, g: 21, m: [['unidade (50 g)', 50]] },
   { n: 'Salsicha hot dog Sadia', kcal: 250, p: 12.5, c: 4.2, g: 20.4, m: [['unidade (50 g)', 50]] },
   { n: 'Linguiça toscana Sadia', kcal: 285, p: 15, c: 1, g: 25, m: [['gomo (60 g)', 60]] },
+  { n: 'Hot Pocket X-Picanha Sadia (sanduíche congelado)', kcal: 251, p: 13.8, c: 22.8, g: 11, m: [['unidade (145 g)', 145]] },
   { n: 'Linguiça calabresa Seara', kcal: 320, p: 17, c: 2, g: 27, m: [['unidade (80 g)', 80], ['fatia (10 g)', 10]] },
   { n: 'Bacon defumado Sadia (fatiado)', kcal: 380, p: 15, c: 1, g: 35, m: [['fatia (12 g)', 12]] },
   { n: 'Peito de frango defumado Sadia (fatiado)', kcal: 100, p: 17, c: 2.5, g: 2.5, m: [['fatia (15 g)', 15]] },
