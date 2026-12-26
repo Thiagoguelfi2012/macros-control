@@ -3,6 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>
+    /* Lembra a última aba aberta (ver index.html). */
+    (function () {
+      try {
+        var pagina = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+        var ehInicial = pagina === '' || pagina === 'index.html';
+        if (ehInicial && !sessionStorage.getItem('sessaoAtiva')) {
+          var ult = localStorage.getItem('ultimaAba');
+          if (ult && ult !== 'index.html' && /^[a-z0-9_-]+\.html$/.test(ult)) {
+            sessionStorage.setItem('sessaoAtiva', '1');
+            location.replace(ult);
+            return;
+          }
+        }
+        sessionStorage.setItem('sessaoAtiva', '1');
+        if (pagina && pagina !== 'controle-de-macros.html') localStorage.setItem('ultimaAba', pagina || 'index.html');
+      } catch (e) {}
+    })();
+  </script>
   <title>Ajustes — Controle de Macros</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="css/app.css?v=e705feb4" />

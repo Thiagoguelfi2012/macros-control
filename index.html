@@ -3,6 +3,28 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>
+    /* Lembra a última aba e, ao reabrir o app (arranque a frio), volta pra ela
+       em vez de cair sempre na Nutrição. sessionStorage zera quando o WebView
+       recarrega do zero (reabrir o app), mas persiste ao navegar entre abas —
+       é assim que distinguimos "reabri o app" de "toquei em Nutrição". */
+    (function () {
+      try {
+        var pagina = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+        var ehInicial = pagina === '' || pagina === 'index.html';
+        if (ehInicial && !sessionStorage.getItem('sessaoAtiva')) {
+          var ult = localStorage.getItem('ultimaAba');
+          if (ult && ult !== 'index.html' && /^[a-z0-9_-]+\.html$/.test(ult)) {
+            sessionStorage.setItem('sessaoAtiva', '1');
+            location.replace(ult);
+            return;
+          }
+        }
+        sessionStorage.setItem('sessaoAtiva', '1');
+        if (pagina && pagina !== 'controle-de-macros.html') localStorage.setItem('ultimaAba', pagina || 'index.html');
+      } catch (e) {}
+    })();
+  </script>
   <title>Diário — Controle de Macros</title>
   <link rel="stylesheet" href="vendor/tom-select.min.css?v=bd80c552" />
   <link rel="icon" href="data:," />
