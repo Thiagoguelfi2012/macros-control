@@ -1302,6 +1302,7 @@ export const CURADOS = [
   // dentro de 1,2%.
   { n: 'Pizza de carne seca com cream cheese (fatia de pizzaria)', kcal: 295, p: 15, c: 28, g: 14, m: [['fatia (125 g)', 125], ['fatia grande (160 g)', 160], ['pizza inteira (8 fatias, 1 kg)', 1000]] },
   { n: 'Pizza de carne de sol com catupiry (fatia de pizzaria)', kcal: 290, p: 15, c: 28, g: 13.5, m: [['fatia (125 g)', 125], ['fatia grande (160 g)', 160], ['pizza inteira (8 fatias, 1 kg)', 1000]] },
+  { n: 'Pizza de camarão com catupiry, bacon e champignon (fatia de pizzaria)', kcal: 288, p: 14, c: 28, g: 13.5, m: [['fatia (125 g)', 125], ['fatia grande (160 g)', 160], ['pizza inteira (8 fatias, 1 kg)', 1000]] },
   { n: 'Pizza portuguesa (fatia de pizzaria)', kcal: 270, p: 13, c: 28, g: 12, m: [['fatia (125 g)', 125], ['fatia grande (160 g)', 160], ['pizza inteira (8 fatias, 1 kg)', 1000]] },
   { n: 'Pizza de quatro queijos (fatia de pizzaria)', kcal: 305, p: 15, c: 27, g: 15, m: [['fatia (125 g)', 125], ['fatia grande (160 g)', 160], ['pizza inteira (8 fatias, 1 kg)', 1000]] },
   { n: 'Pizza margherita (fatia de pizzaria)', kcal: 255, p: 11, c: 32, g: 9, m: [['fatia (125 g)', 125], ['fatia grande (160 g)', 160], ['pizza inteira (8 fatias, 1 kg)', 1000]] },
