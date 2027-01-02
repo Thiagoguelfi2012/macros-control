@@ -1156,6 +1156,8 @@ export const CURADOS = [
   { n: 'Whey protein em pó Piracanjuba ProForce chocolate', kcal: 393, p: 70, c: 8, g: 6.7, m: [['dose (30 g)', 30], ['pote (450 g)', 450]] },
   { n: 'Whey protein em pó Piracanjuba ProForce milk', kcal: 393, p: 70, c: 8, g: 6.7, m: [['dose (30 g)', 30], ['pote (450 g)', 450]] },
 
+  // ---- Barrinhas +Mu (Mais Mu) — wafer proteico, valores de rótulo ----
+  { n: 'Chocowheyfer +Mu chocolate (wafer proteico, 25 g)', kcal: 496, p: 24, c: 40, g: 32, m: [['unidade (25 g)', 25]] },
   // ---- Demais sabores das barras BOLD ----
   // Os sabores com tabela publicada estão em marcas.mjs. Destes eu não achei
   // rótulo, então repetem o perfil da própria linha: dentro de uma linha o que
